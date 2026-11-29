@@ -217,6 +217,7 @@ ol{margin:0;padding-left:22px;font-size:14px}ol li{margin:2px 0}
       <label>Vágásvastagság / fűrészlap (mm)<input id="kerf" inputmode="decimal"></label>
       <label>Szálvég levágás (mm)<input id="trim" inputmode="decimal"></label>
     </div>
+    <label style="margin-top:8px">Optimalizálási cél<select id="goal"><option value="min">Legkevesebb anyagfogyás</option><option value="left">Legnagyobb hasznosítható maradék</option></select></label>
   </div>
   <div class="card"><h2>Szálanyag</h2>
     <p class="help">Üres darabszám = korlátlan. Maradékdarabot is felvehetsz külön sorban. Az <b>Anyag</b> mező üresen minden anyaghoz használható, kitöltve csak az ugyanolyan nevű darabokhoz.</p>
@@ -267,7 +268,7 @@ const kA=a=>K/Math.cos(rad(a));
 const match=(a,h,b,h2)=>Math.abs(a-b)<1e-6&&(a===0||Math.abs(h-h2)<1e-6);
 
 function renderInputs(){
-  $('#kerf').value=st.kerf;$('#trim').value=st.trim;
+  $('#kerf').value=st.kerf;$('#trim').value=st.trim;$('#goal').value=st.goal==='left'?'left':'min';
   $('#stocks').innerHTML=st.stocks.map((s,i)=>`<div class="sc"><div class="row s"><label>Hossz (mm)<input inputmode="decimal" data-k="stocks.${i}.len" value="${esc(s.len)}"></label><label>Darab<input inputmode="numeric" placeholder="∞" data-k="stocks.${i}.qty" value="${esc(s.qty)}"></label><button class="x" data-del="stocks.${i}" aria-label="Törlés">×</button></div><label>Anyag (nem kötelező)<input data-k="stocks.${i}.mat" placeholder="pl. Zártszelvény 40×40" value="${esc(s.mat)}"></label></div>`).join('');
   $('#pieces').innerHTML=st.pieces.map((p,i)=>`<div class="pc" style="--c:${COLORS[i%8]}"><div class="row n"><label>Megnevezés<input data-k="pieces.${i}.name" value="${esc(p.name)}"></label><button class="x" data-del="pieces.${i}" aria-label="Törlés">×</button></div>
   <div class="row g"><label>Hossz (mm)<input inputmode="decimal" data-k="pieces.${i}.len" value="${esc(p.len)}"></label><label>Darab<input inputmode="numeric" data-k="pieces.${i}.qty" value="${esc(p.qty)}"></label><label>Profil (mm)<input inputmode="decimal" data-k="pieces.${i}.h" value="${esc(p.h)}"></label>
@@ -301,11 +302,31 @@ function optimize(items,stocks,budget){
     }
     return{L,seq,used};
   };
+  const refine=b=>{
+    const n=b.seq.length;if(n<2||n>8)return b;
+    const Ps=b.seq.map(e=>e.P),N=1<<n,st2=n*2,INF=1e18;
+    const dp=new Float64Array(N*st2).fill(INF),par=new Int32Array(N*st2).fill(-1);
+    const ori=(i,r)=>r?{aL:Ps[i].a2,aR:Ps[i].a1}:{aL:Ps[i].a1,aR:Ps[i].a2};
+    for(let i=0;i<n;i++)for(let r=0;r<2;r++){if(r&&Ps[i].a1===Ps[i].a2)continue;dp[(1<<i)*st2+i*2+r]=inc(null,Ps[i],ori(i,r).aL);}
+    for(let m=1;m<N;m++)for(let i=0;i<n;i++)for(let r=0;r<2;r++){
+      const cur=dp[m*st2+i*2+r];if(cur>=INF)continue;const o=ori(i,r);
+      for(let j=0;j<n;j++){if(m&(1<<j))continue;for(let q=0;q<2;q++){if(q&&Ps[j].a1===Ps[j].a2)continue;
+        const oj=ori(j,q),v=cur+inc({aR:o.aR,h:Ps[i].h},Ps[j],oj.aL),k=(m|1<<j)*st2+j*2+q;
+        if(v<dp[k]-1e-9){dp[k]=v;par[k]=m*st2+i*2+r;}}}
+    }
+    let bk=-1,bv=INF;for(let i=0;i<n;i++)for(let r=0;r<2;r++){const v=dp[(N-1)*st2+i*2+r];if(v<bv){bv=v;bk=(N-1)*st2+i*2+r;}}
+    if(bk<0||bv>=b.used-1e-6||bv>b.L+1e-6)return b;
+    const ord=[];for(let k=bk;k>=0;k=par[k])ord.push({i:(k%st2)>>1,r:k%2});ord.reverse();
+    const seq=[];let used=0,lst=null;
+    ord.forEach(({i,r})=>{const o=ori(i,r),d=inc(lst,Ps[i],o.aL);used+=d;
+      const e={P:Ps[i],aL:o.aL,aR:o.aR,h:Ps[i].h,end:used,joined:!!lst&&o.aL>0&&match(lst.aR,lst.h,o.aL,Ps[i].h)};seq.push(e);lst=e;});
+    return{L:b.L,seq,used};
+  };
   const run=noise=>{
     const pool=items.slice(),avail=stocks.map(s=>s.qty),bars=[];
     while(pool.length){
       let best=null;
-      stocks.forEach((s,k)=>{if(avail[k]<=0)return;const b=build(s.len,pool.slice(),noise);if(!b.seq.length)return;
+      stocks.forEach((s,k)=>{if(avail[k]<=0)return;const b=refine(build(s.len,pool.slice(),noise));if(!b.seq.length)return;
         const u=b.seq.reduce((t,e)=>t+e.P.len,0)/s.len;
         if(!best||u>best.u+1e-9||(Math.abs(u-best.u)<1e-9&&s.len<best.b.L))best={b,k,u};});
       if(!best)break;
@@ -313,7 +334,8 @@ function optimize(items,stocks,budget){
       best.b.seq.forEach(e=>pool.splice(pool.indexOf(e.P),1));
     }
     const total=bars.reduce((t,b)=>t+b.L,0),maxLeft=Math.max(0,...bars.map(b=>b.L-b.used));
-    return{bars,left:pool,cost:pool.length*1e12+total*1e3-maxLeft};
+    const usedSum=bars.reduce((t,b)=>t+b.used,0);
+    return{bars,left:pool,cost:pool.length*1e12+total*1e3+(st.goal==='left'?-maxLeft:usedSum-maxLeft*0.001)};
   };
   let best=null;const t0=performance.now();let n=0;
   while(n<2000&&(n<20||performance.now()-t0<budget)){const r=run(n?0.5:0);if(!best||r.cost<best.cost)best=r;n++;}
@@ -1674,7 +1696,7 @@ document.addEventListener('input',ev=>{
   if(t.dataset.man!=null){plan.manual[t.dataset.man]=t.value;savePlan();const c=lastCart;if(c){const l=c.lines.find(x=>x.key===t.dataset.man);if(l){l.price=t.value===''?null:num(t.value);l.sum=l.price!=null?l.price*l.qty:null;}c.total=c.lines.reduce((s,x)=>s+(x.sum||0),0);const el=$('#ctot');if(el)el.textContent=ft(c.total);}return;}
   if(t.id==='pName'){plan.name=t.value;savePlan();updStat();return;}
   if(t.id==='wSearch'){renderWorks();return;}
-  if(t.id==='kerf'||t.id==='trim'){st[t.id]=t.value;save();return;}
+  if(t.id==='kerf'||t.id==='trim'||t.id==='goal'){st[t.id]=t.value;if(t.id==='goal')st.goal=t.value;save();return;}
   const k=t.dataset.k;if(!k)return;const[a,i,f]=k.split('.');st[a][+i][f]=t.value;save();
 });
 document.addEventListener('change',ev=>{
