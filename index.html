@@ -1090,7 +1090,7 @@ svg.addEventListener('wheel',e=>{e.preventDefault();const p=evPt(e),mx=MX(p.x),m
 function setTool(t){tool=t;$$('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));reqDraw();}
 
 /* Tulajdonságok panel */
-function profOptions(cur,cats=['zart','lapos','szog']){
+function profOptions(cur,cats=['zart','lapos','szog','u']){
   let h='';cats.forEach(c=>{const l=pickList(c,cur);if(l.length)h+=`<optgroup label="${CATN[c]}">${l.map(p=>`<option value="${p.id}"${p.id===cur?' selected':''}>${esc(CATN[c]+' '+shortName(p))}</option>`).join('')}</optgroup>`;});return h;
 }
 const fld=(k,l,v,o='')=>`<label>${l}<input inputmode="decimal" data-mp="${k}" value="${esc(v)}" ${o}></label>`;
