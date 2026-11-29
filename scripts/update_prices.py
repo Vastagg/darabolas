@@ -26,6 +26,7 @@ CATEGORIES = [
     ("zart", "/zartszelvenyek/k"),
     ("lapos", "/melegen-hengerelt-laposacel/k"),
     ("szog", "/szogacel/k"),
+    ("u", "/hidegen-hajlitott-u-acel/k"),
     ("lemez", "/melegen-hengerelt-vaslemez/k"),
     ("vasalat", "/forgaspontok-zsanerok/k"),
     ("vasalat", "/portalzarak/k"),
@@ -123,6 +124,12 @@ def parse(html, page_url):
     return list(found.values()), pages
 
 
+def u_ok(name):
+    """U-profilból csak a 40 mm-es méretig (a, b <= 40) kerül be."""
+    m = re.search(r"(\d+)\s*x\s*(\d+)\s*x\s*(\d+)", name.replace(",", "."))
+    return bool(m) and max(int(m.group(1)), int(m.group(2))) <= 40
+
+
 def scrape(cat, path):
     url = BASE + path
     seen, todo, out = set(), [url], {}
@@ -134,6 +141,8 @@ def scrape(cat, path):
         html = get(u)
         items, pages = parse(html, u)
         for it in items:
+            if cat == "u" and not u_ok(it["name"]):
+                continue
             it["cat"] = cat
             out[it["id"]] = it
         todo += [p for p in pages if p not in seen and p.startswith(url.split("?")[0])]

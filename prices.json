@@ -1268,6 +1268,78 @@
 "cat": "szog",
 "src": "/szogacel/k"
 },{
+"id": "hidegen-hajlitott-u-acel-20x20x2-6-fm",
+"name": "Hidegen hajlított U-acél 20x20x2 6 fm",
+"price": 4933,
+"unit": "szál",
+"url": "https://timarvasker.hu/hidegen-hajlitott-u-acel-20x20x2-6-fm/t",
+"cat": "u",
+"src": "/hidegen-hajlitott-u-acel/k"
+},{
+"id": "hidegen-hajlitott-u-acel-23x23x2-6-fm",
+"name": "Hidegen hajlított U-acél 23x23x2 6 fm",
+"price": 6731,
+"unit": "szál",
+"url": "https://timarvasker.hu/hidegen-hajlitott-u-acel-23x23x2-6-fm/t",
+"cat": "u",
+"src": "/hidegen-hajlitott-u-acel/k"
+},{
+"id": "hidegen-hajlitott-u-acel-25x25x2-6-fm",
+"name": "Hidegen hajlított U-acél 25x25x2 6 fm",
+"price": 6332,
+"unit": "szál",
+"url": "https://timarvasker.hu/hidegen-hajlitott-u-acel-25x25x2-6-fm/t",
+"cat": "u",
+"src": "/hidegen-hajlitott-u-acel/k"
+},{
+"id": "hidegen-hajlitott-u-acel-30x30x2-6-fm",
+"name": "Hidegen hajlított U-acél 30x30x2 6 fm",
+"price": 9231,
+"unit": "szál",
+"url": "https://timarvasker.hu/hidegen-hajlitott-u-acel-30x30x2-6-fm/t",
+"cat": "u",
+"src": "/hidegen-hajlitott-u-acel/k"
+},{
+"id": "hidegen-hajlitott-u-acel-30x30x3-6-fm",
+"name": "Hidegen hajlított U-acél 30x30x3 6 fm",
+"price": 11090,
+"unit": "szál",
+"url": "https://timarvasker.hu/hidegen-hajlitott-u-acel-30x30x3-6-fm/t",
+"cat": "u",
+"src": "/hidegen-hajlitott-u-acel/k"
+},{
+"id": "hidegen-hajlitott-u-acel-40x20x2-6-fm",
+"name": "Hidegen hajlított U-acél 40x20x2 6 fm",
+"price": 6743,
+"unit": "szál",
+"url": "https://timarvasker.hu/hidegen-hajlitott-u-acel-40x20x2-6-fm/t",
+"cat": "u",
+"src": "/hidegen-hajlitott-u-acel/k"
+},{
+"id": "hidegen-hajlitott-u-acel-40x20x3-6-fm",
+"name": "Hidegen hajlított U-acél 40x20x3 6 fm",
+"price": 9668,
+"unit": "szál",
+"url": "https://timarvasker.hu/hidegen-hajlitott-u-acel-40x20x3-6-fm/t",
+"cat": "u",
+"src": "/hidegen-hajlitott-u-acel/k"
+},{
+"id": "hidegen-hajlitott-u-acel-40x40x2-6-fm",
+"name": "Hidegen hajlított U-acél 40x40x2 6 fm",
+"price": 10519,
+"unit": "szál",
+"url": "https://timarvasker.hu/hidegen-hajlitott-u-acel-40x40x2-6-fm/t",
+"cat": "u",
+"src": "/hidegen-hajlitott-u-acel/k"
+},{
+"id": "hidegen-hajlitott-u-acel-40x40x3-6-fm",
+"name": "Hidegen hajlított U-acél 40x40x3 6 fm",
+"price": 15320,
+"unit": "szál",
+"url": "https://timarvasker.hu/hidegen-hajlitott-u-acel-40x40x3-6-fm/t",
+"cat": "u",
+"src": "/hidegen-hajlitott-u-acel/k"
+},{
 "id": "00353-zartok-40x40mm-es-zartszelvenybe-bemarva-4cm-es-portalzarhoz-50-cm",
 "name": "00353 Zártok 40x40mm-es zártszelvénybe bemarva (4cm-es portálzárhoz) 50 cm",
 "price": 1480,

@@ -440,7 +440,7 @@ const saveTar=()=>{if(!lsSet('femtar',tar))toast('Nem sikerült menteni: megtelt
 const PR={data:null,src:'none'};
 {const c=lsGet('femarak',null);if(c&&c.data&&Array.isArray(c.data.products)){PR.data=c.data;PR.src='offline';}}
 let PIDX=new Map();
-const CATN={zart:'Zártszelvény',lapos:'Laposacél',szog:'Szögacél',lemez:'Vaslemez'};
+const CATN={zart:'Zártszelvény',lapos:'Laposacél',szog:'Szögacél',u:'U-profil',lemez:'Vaslemez'};
 function parseDims(p){
   const n=String(p.name).replace(/,/g,'.');
   const lm=n.match(/(\d+(?:\.\d+)?)\s*fm/i),len=lm?Math.round(parseFloat(lm[1])*1000):6000;
@@ -469,7 +469,7 @@ function resolve(cat,val){
   return{pid:'',name:`${CATN[cat]||'Profil'} ${pl(a)}x${pl(b)}${cat==='lapos'?'':'x'+pl(s)}`,d:{a,b,s,len:6000},cat};
 }
 function findHw(...kw){const ks=kw.map(k=>norm(k).replace(/\s+/g,''));for(const p of PIDX.values()){if(p.cat!=='vasalat')continue;const n=norm(p.name).replace(/\s+/g,'');if(ks.every(k=>n.includes(k)))return p;}return null;}
-function kgPerM(p){const d=p.d;if(!d)return 0;if(p.cat==='zart')return(2*(d.a+d.b)*d.s-4*d.s*d.s)*7.85e-3;if(p.cat==='lapos')return d.a*d.b*7.85e-3;if(p.cat==='szog')return(d.a+d.b-d.s)*d.s*7.85e-3;return 0;}
+function kgPerM(p){const d=p.d;if(!d)return 0;if(p.cat==='zart')return(2*(d.a+d.b)*d.s-4*d.s*d.s)*7.85e-3;if(p.cat==='lapos')return d.a*d.b*7.85e-3;if(p.cat==='u')return(d.a+2*d.b-2*d.s)*d.s*7.85e-3;if(p.cat==='szog')return(d.a+d.b-d.s)*d.s*7.85e-3;return 0;}
 async function loadPrices(manual){
   let ok=false;
   if(navigator.onLine!==false){
@@ -1309,8 +1309,8 @@ function openWork(id,copy,tab){
 }
 
 /* ============ ANYAGTÁR ============ */
-const THEMES=[['zart','Zártszelvények'],['lapos','Laposacélok'],['szog','Szögacélok'],['lemez','Vaslemezek'],['zsaner','Zsanérok, forgáspontok'],['zar','Zárak, kilincsek, zárfogadók'],['kapu','Kapukellékek: görgő, ütköző, vezető'],['dugo','Dugók, sapkák, kötőelemek'],['egyeb','Egyéb tételek']];
-const PROFCAT=['zart','lapos','szog','lemez'];
+const THEMES=[['zart','Zártszelvények'],['lapos','Laposacélok'],['szog','Szögacélok'],['u','U-profilok (hidegen hajlított)'],['lemez','Vaslemezek'],['zsaner','Zsanérok, forgáspontok'],['zar','Zárak, kilincsek, zárfogadók'],['kapu','Kapukellékek: görgő, ütköző, vezető'],['dugo','Dugók, sapkák, kötőelemek'],['egyeb','Egyéb tételek']];
+const PROFCAT=['zart','lapos','szog','u','lemez'];
 function themeOf(p){
   if(p.theme)return p.theme;
   if(p.cat!=='vasalat')return p.cat;
@@ -1333,7 +1333,7 @@ function sizeBits(p){
 }
 function tMeta(p){
   const bits=[];
-  if(['zart','lapos','szog'].includes(p.cat)&&p.d){
+  if(['zart','lapos','szog','u'].includes(p.cat)&&p.d){
     const km=kgPerM(p);
     if(km>0){const len=p.d.len||6000,ks=km*len/1000,pr=p.unit==='kg'?p.price:p.unit==='fm'?p.price/km:p.price/ks;
       bits.push(`${pl(km)} kg/m (számolt)`,`${pl(ks)} kg / ${pl(len/1000)} m-es szál`,`${fi(pr)} Ft/kg`);}
@@ -1352,7 +1352,7 @@ function glitch(p){
 let tFl=new Set(),tEdit=null,tNew={th:'zsaner',a:'',b:'',s:'',name:'',price:'',unit:'db'};
 function computeFl(){
   tFl=new Set();
-  ['zart','lapos','szog'].forEach(c=>{
+  ['zart','lapos','szog','u'].forEach(c=>{
     const arr=[...PIDX.values()].filter(p=>p.cat===c&&p.d&&!p.own&&p.unit==='szál').map(p=>{const ks=kgPerM(p)*(p.d.len||6000)/1000;return{id:p.id,r:ks>0?p.price0/ks:0};}).filter(x=>x.r>0);
     if(arr.length<5)return;
     const s=arr.map(x=>x.r).sort((a,b)=>a-b),med=s[Math.floor(s.length/2)];
@@ -1396,7 +1396,7 @@ function renderTarList(){
   }).join('');
 }
 function renderTarAdd(){
-  const th=tNew.th,prof=PROFCAT.includes(th),L={zart:['Méret a (mm)','Méret b (mm)','Falvastagság (mm)'],lapos:['Szélesség (mm)','Vastagság (mm)'],szog:['Szár a (mm)','Szár b (mm)','Vastagság (mm)'],lemez:['Vastagság (mm)','Szélesség (mm)','Hossz (mm)']}[th];
+  const th=tNew.th,prof=PROFCAT.includes(th),L={zart:['Méret a (mm)','Méret b (mm)','Falvastagság (mm)'],lapos:['Szélesség (mm)','Vastagság (mm)'],szog:['Szár a (mm)','Szár b (mm)','Vastagság (mm)'],u:['Gerinc a (mm)','Szár b (mm)','Falvastagság (mm)'],lemez:['Vastagság (mm)','Szélesség (mm)','Hossz (mm)']}[th];
   $('#tAdd').innerHTML=`<div class="card"><h2>Saját tétel hozzáadása</h2><p class="help">Ha valami nincs a Timárvasker listáján, itt felveheted. A Kosár és az Új munka listái is látják.</p>
   <div class="qgrid"><label>Téma<select data-tn="th">${THEMES.map(([k,n])=>`<option value="${k}"${k===th?' selected':''}>${esc(n)}</option>`).join('')}</select></label>
   ${prof?L.map((l,i)=>`<label>${l}<input inputmode="decimal" data-tn="${'abs'[i]}" value="${esc(tNew['abs'[i]])}"></label>`).join(''):`<label class="full">Megnevezés<input data-tn="name" value="${esc(tNew.name)}" placeholder="pl. Portálzár 4 cm"></label>`}
@@ -1462,7 +1462,7 @@ tabTar.addEventListener('click',ev=>{
     const th=tNew.th,prof=PROFCAT.includes(th),price=num(tNew.price);let name='';
     if(prof){const a=num(tNew.a),bb=num(tNew.b),s=num(tNew.s),need=th==='lapos'?[a,bb]:[a,bb,s];
       if(need.some(v=>!(v>0))){toast('Add meg az összes méretet.');return;}
-      name={zart:`Zártszelvény ${pl(a)}x${pl(bb)}x${pl(s)}, hossz.: 6 fm (saját)`,lapos:`Laposacél ${pl(a)}x${pl(bb)}, hossz.: 6 fm (saját)`,szog:`Szögacél ${pl(a)}x${pl(bb)}x${pl(s)}, hossz.: 6 fm (saját)`,lemez:`Vaslemez ${pl(a)}x${pl(bb)}x${pl(s)} (saját)`}[th];}
+      name={zart:`Zártszelvény ${pl(a)}x${pl(bb)}x${pl(s)}, hossz.: 6 fm (saját)`,lapos:`Laposacél ${pl(a)}x${pl(bb)}, hossz.: 6 fm (saját)`,szog:`Szögacél ${pl(a)}x${pl(bb)}x${pl(s)}, hossz.: 6 fm (saját)`,u:`Hidegen hajlított U-acél ${pl(a)}x${pl(bb)}x${pl(s)}, hossz.: 6 fm (saját)`,lemez:`Vaslemez ${pl(a)}x${pl(bb)}x${pl(s)} (saját)`}[th];}
     else{name=String(tNew.name||'').trim();if(!name){toast('Add meg a megnevezést.');return;}}
     if(!(price>0)){toast('Add meg az árat.');return;}
     const id='own-'+uid();tar.own.push({id,theme:th,cat:prof?th:'vasalat',name,price,unit:tNew.unit});tar.fav[id]=true;
