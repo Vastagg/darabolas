@@ -113,6 +113,8 @@ ol{margin:0;padding-left:22px;font-size:14px}ol li{margin:2px 0}
 .total b{font-size:clamp(26px,6vw,36px);color:var(--acc);white-space:nowrap}
 .status{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:15px;z-index:9;box-shadow:0 4px 16px #0004}
+/* darablista szerkesztés */
+.pl{width:84px;min-height:36px;padding:4px 8px;text-align:right;font-weight:700}
 /* felmérés */
 .fl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.fl>*{flex:0 0 auto}
 .fth{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:10px 0}
@@ -1098,6 +1100,11 @@ function renderPanel(){
   }
   renderHw();
 }
+function setMemLen(o,n){
+  if(!(n>0))return;
+  const h=o.w/2,ex=Math.abs(h*Math.tan(rad(o.a1))*o.k1+h*Math.tan(rad(o.a2))*o.k2),cl=Math.max(5,n-ex),{ux,uy}=axis(o);
+  o.x2=r1(o.x1+ux*cl);o.y2=r1(o.y1+uy*cl);
+}
 function onPanelInput(t){
   const o=selObj();if(!o)return;const k=t.dataset.mp,v=t.value;
   if(!drag||drag.t!=='typing'){snapshot();drag={t:'typing'};setTimeout(()=>{if(drag&&drag.t==='typing')drag=null;},800);}
@@ -1106,7 +1113,7 @@ function onPanelInput(t){
   else if(k==='role'){o.role=v;if(v==='sheet'&&!o.t)o.t=2;renderPanel();}
   else if(k==='t'){o.t=num(v);}
   else{const n=num(v);
-    if(k==='len'){const h=o.w/2,ex=Math.abs(h*Math.tan(rad(o.a1))*o.k1+h*Math.tan(rad(o.a2))*o.k2),cl=Math.max(5,n-ex),{ux,uy}=axis(o);if(n>0){o.x2=r1(o.x1+ux*cl);o.y2=r1(o.y1+uy*cl);}}
+    if(k==='len')setMemLen(o,n);
     else if(k==='ang'){const{L}=axis(o);o.x2=r1(o.x1+L*Math.cos(rad(n)));o.y2=r1(o.y1+L*Math.sin(rad(n)));}
     else if(k==='a1'||k==='a2')o[k]=Math.min(80,Math.max(0,n));
     else if(k==='qty')o.qty=Math.max(0,Math.floor(n));
@@ -1154,21 +1161,29 @@ function planGroups(p){
   const map=new Map();
   p.members.forEach(m=>{if(!(m.qty>0))return;const key=m.pid||norm(m.mat);if(!map.has(key))map.set(key,{key,pid:m.pid,mat:m.mat,cat:m.cat,rows:new Map()});
     const g=map.get(key),len=Math.round(mLen(m)),aa=[m.a1,m.a2].sort((x,y)=>x-y),shape=mShape(m),rk=[len,aa[0],aa[1],shape,m.w].join('|');
-    if(!g.rows.has(rk))g.rows.set(rk,{names:new Set(),len,a1:aa[0],a2:aa[1],h:m.w,shape,qty:0});const r=g.rows.get(rk);r.qty+=m.qty;r.names.add(m.name||'Rúd');});
+    if(!g.rows.has(rk))g.rows.set(rk,{names:new Set(),len,a1:aa[0],a2:aa[1],h:m.w,shape,qty:0,ids:[]});const r=g.rows.get(rk);r.qty+=m.qty;r.ids.push(m.id);r.names.add(m.name||'Rúd');});
   return[...map.values()].map(g=>({...g,rows:[...g.rows.values()].sort((a,b)=>b.len-a.len).map(r=>({...r,name:[...r.names].join(', ')}))}));
 }
 function renderParts(){
   const gs=planGroups(plan);let h='';
   if(!gs.length&&!plan.rects.some(r=>r.role==='sheet')){$('#planParts').innerHTML='';return;}
   h+=`<div class="card"><h2>Darablista</h2>`;
-  gs.forEach(g=>{const tl=g.rows.reduce((t,r)=>t+r.len*r.qty,0)/1000;
+  gs.forEach((g,gi)=>{const tl=g.rows.reduce((t,r)=>t+r.len*r.qty,0)/1000;
     h+=`<div class="parts"><div class="hd">Megnevezés</div><div class="hd r">Db</div><div class="hd r">Hossz</div><div class="hd r">Szög</div>`;
-    g.rows.forEach(r=>{h+=`<div>${esc(r.name)}</div><div class="r">${r.qty}×</div><div class="r"><b>${fmt(r.len)}</b></div><div class="r">${pl(r.a1)}° / ${pl(r.a2)}°</div>`;});
+    g.rows.forEach(r=>{h+=`<div>${esc(r.name)}</div><div class="r">${r.qty}×</div><div class="r"><input class="pl" inputmode="decimal" data-pl="${r.ids.join(',')}" value="${r.len}" aria-label="Hossz, mm"></div><div class="r">${pl(r.a1)}° / ${pl(r.a2)}°</div>`;});
     h+=`<div class="tot"><b>${esc(g.mat)}</b> – összesen ${pl(tl)} m (vágásveszteség nélkül)</div></div>`;});
   const sh=plan.rects.filter(r=>r.role==='sheet'&&r.qty>0);
   if(sh.length)h+=`<div class="parts"><div class="hd">Lemez</div><div class="hd r">Db</div><div class="hd r">Méret</div><div class="hd r">Vastag</div>${sh.map(r=>`<div>${esc(r.name||'Lemez')}</div><div class="r">${r.qty}×</div><div class="r"><b>${fi(r.cw)}×${fi(r.ch)}</b></div><div class="r">${pl(r.t)} mm</div>`).join('')}</div>`;
   $('#planParts').innerHTML=h+'</div>';
 }
+$('#planParts').addEventListener('change',e=>{
+  const t=e.target;if(!t.dataset||t.dataset.pl==null)return;
+  const n=num(t.value);if(!(n>0)){renderParts();return;}
+  const ids=t.dataset.pl.split(',');snapshot();
+  ids.forEach(id=>{const m=plan.members.find(x=>x.id===id);if(m)setMemLen(m,n);});
+  changed(true);renderPanel();renderParts();
+});
+$('#planParts').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.pl!=null)e.target.blur();});
 function updStat(){const w=works.find(x=>x.id===plan.id);$('#pStat').textContent=plan.status==='accepted'?'Elfogadva':w&&!isUnsaved()?'Mentve':'Nincs mentve';$('#pStat').className='badge'+(plan.status==='accepted'?' acc':'');}
 function renderPlan(){$('#pName').value=plan.name||'';renderPanel();renderParts();updStat();reqDraw();}
 function saveWork(quiet){
