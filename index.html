@@ -160,6 +160,7 @@ ol{margin:0;padding-left:22px;font-size:14px}ol li{margin:2px 0}
 <main id="tab-plan" class="plan" hidden>
   <section>
     <div class="pname"><label>A munka neve<input id="pName" placeholder="pl. Kovácsék kapuja"></label><span class="badge" id="pStat"></span></div>
+    <div class="tb" id="vtabs" aria-label="Nézetek"></div>
     <div class="tb" id="tools">
       <button data-tool="sel" class="on" title="Kijelölés és mozgatás">Kijelölés</button>
       <button data-tool="bar" title="Húzással új rudat rajzolsz">+ Rúd</button>
@@ -912,8 +913,12 @@ function defAns(cat){
   if(cat==='kiskapu')tar.comp.forEach(c=>c.dims.forEach(d=>{if(COMP_BIND.includes(d.k)&&String(d.v).trim()!==''&&d.k in a)a[d.k]=d.v;}));
   return a;
 }
-function newPlan(cat){return{id:uid(),name:'',cat,ans:defAns(cat),members:[],rects:[],texts:[],hw:[],manual:{},info:[],status:'draft',dirty:false,created:Date.now(),updated:Date.now()};}
+const VIEWS=[['front','Elölnézet'],['side','Oldalnézet'],['top','Felülnézet']];
+const allMem=p=>[...(p.members||[]),...Object.entries(p.views||{}).filter(([k])=>k!==p.view).flatMap(([,v])=>v.members||[])];
+const allRects=p=>[...(p.rects||[]),...Object.entries(p.views||{}).filter(([k])=>k!==p.view).flatMap(([,v])=>v.rects||[])];
+function newPlan(cat){return{id:uid(),name:'',cat,ans:defAns(cat),members:[],rects:[],texts:[],views:{},view:'front',hw:[],manual:{},info:[],status:'draft',dirty:false,created:Date.now(),updated:Date.now()};}
 if(!plan||!Array.isArray(plan.members)||!CATS[plan.cat])plan=newPlan('kapu');
+if(!plan.views||typeof plan.views!=='object')plan.views={};if(!VIEWS.some(v=>v[0]===plan.view))plan.view='front';
 ['rects','texts','hw','info'].forEach(k=>{if(!Array.isArray(plan[k]))plan[k]=[];});if(!plan.manual)plan.manual={};
 
 /* ============ ÚJ MUNKA: kategóriák, kérdések, javaslatok ============ */
@@ -934,7 +939,7 @@ function renderCats(){
 }
 const catWorks=cat=>works.filter(w=>w.cat===cat).sort((a,b)=>b.updated-a.updated);
 function prevVals(k){const cnt={};catWorks(plan.cat).forEach(w=>{const v=w.ans?.[k];if(v!==''&&v!=null&&String(v)!==String(plan.ans[k]))cnt[v]=(cnt[v]||0)+1;});return Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,3).map(e=>e[0]);}
-function usedPids(cat,pcat){const cnt={};catWorks(cat).forEach(w=>w.members.forEach(m=>{if(m.pid&&m.qty>0&&m.cat===pcat)cnt[m.pid]=(cnt[m.pid]||0)+1;}));return Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(e=>e[0]);}
+function usedPids(cat,pcat){const cnt={};catWorks(cat).forEach(w=>allMem(w).forEach(m=>{if(m.pid&&m.qty>0&&m.cat===pcat)cnt[m.pid]=(cnt[m.pid]||0)+1;}));return Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(e=>e[0]);}
 function profField(f,a){
   if(f.c==='lemez')return`<label>${esc(f.l)}<select data-a="${f.k}">${sheetTs().map(t=>`<option value="${t}"${num(a[f.k])===t?' selected':''}>${pl(t)} mm</option>`).join('')}</select></label>`;
   const cur=resolve(f.c,a[f.k]),list=pickList(f.c,cur.pid);
@@ -968,7 +973,7 @@ function estimate(){
 function renderSugg(){
   const ws=catWorks(plan.cat),el=$('#sugg');
   if(!ws.length){el.innerHTML=`<div class="card"><h2>Javaslatok</h2><p class="help" style="margin:0">Még nincs mentett ${esc(CATS[plan.cat].n.toLowerCase())} munkád. Ha elmentesz egyet, a következő hasonló munkánál innen kapsz javaslatokat: korábbi méreteket, gyakran használt profilokat és várható költséget.</p></div>`;return;}
-  const w=ws[0],pc={};ws.forEach(x=>x.members.forEach(m=>{if(m.qty>0)pc[m.mat]=(pc[m.mat]||0)+1;}));
+  const w=ws[0],pc={};ws.forEach(x=>allMem(x).forEach(m=>{if(m.qty>0)pc[m.mat]=(pc[m.mat]||0)+1;}));
   const top=Object.entries(pc).sort((a,b)=>b[1]-a[1]).slice(0,3).map(e=>e[0]);
   el.innerHTML=`<div class="card"><h2>Javaslatok a korábbi munkáid alapján</h2>
   <p style="margin:0 0 8px">Legutóbbi hasonló: <b>${esc(w.name||CATS[w.cat].n)}</b> <span class="mut">(${dstr(w.updated)})</span></p>
@@ -978,13 +983,13 @@ function renderSugg(){
   <p class="help" style="margin:8px 0 0">A kérdéseknél a mezők alatti kis gombok a korábban beírt értékeidet mutatják, a profiloknál a „Korábban használt” csoport van felül.</p></div>`;
 }
 function startFrom(id){const w=works.find(x=>x.id===id);if(!w)return;plan.ans=Object.assign(defAns(plan.cat),clone(w.ans));plan.ans.name='';savePlan();renderForm();toast('Kitöltöttem a korábbi munka adataival.');}
-function isUnsaved(){if(!plan.members.length)return false;const w=works.find(x=>x.id===plan.id);return!w||w.updated<plan.updated-1000;}
+function isUnsaved(){if(!allMem(plan).length)return false;const w=works.find(x=>x.id===plan.id);return!w||w.updated<plan.updated-1000;}
 function generate(){
-  if(plan.dirty&&plan.members.length&&!confirm('A látványtervben kézzel módosítottál. Ha újra elkészíted, ezek a módosítások elvesznek. Folytatod?'))return;
+  if(plan.dirty&&allMem(plan).length&&!confirm('A látványtervben kézzel módosítottál. Ha újra elkészíted, ezek a módosítások elvesznek. Folytatod?'))return;
   const g=CATS[plan.cat].gen(plan.ans);
   $('#qerr').innerHTML=g.errs.map(e=>`<div class="err">${esc(e)}</div>`).join('');
   if(g.errs.length){$('#qerr').scrollIntoView({behavior:'smooth',block:'center'});return;}
-  Object.assign(plan,{members:g.M,rects:g.R,texts:g.X,hw:g.HW,info:[...g.warn.map(w=>'⚠ '+w),...g.info],dirty:false,status:'draft'});
+  Object.assign(plan,{members:g.M,rects:g.R,texts:g.X,views:{},view:'front',hw:g.HW,info:[...g.warn.map(w=>'⚠ '+w),...g.info],dirty:false,status:'draft'});
   if(plan.ans.name)plan.name=plan.ans.name;
   sel=null;undoS=[];redoS=[];savePlan();showTab('plan');fitView();renderPlan();
 }
@@ -998,10 +1003,21 @@ const objById=id=>plan.members.find(m=>m.id===id)||plan.rects.find(r=>r.id===id)
 const selObj=()=>sel?objById(sel):null;
 function snapshot(){undoS.push(JSON.stringify({m:plan.members,r:plan.rects,h:plan.hw}));if(undoS.length>60)undoS.shift();redoS=[];}
 function restore(s){const o=JSON.parse(s);plan.members=o.m;plan.rects=o.r;plan.hw=o.h;if(sel&&!objById(sel))sel=null;changed(true);renderPanel();}
-function changed(dirty){if(dirty){plan.dirty=true;if(plan.status==='accepted')plan.status='draft';}savePlan();reqDraw();renderParts();updStat();}
+function changed(dirty){if(dirty){plan.dirty=true;if(plan.status==='accepted')plan.status='draft';}savePlan();reqDraw();renderParts();updStat();renderVTabs();}
 function bbox(){const pts=[];plan.members.forEach(m=>mPoly(m).forEach(q=>pts.push(q)));plan.rects.forEach(r=>{if(r.role!=='ground')pts.push([r.x,r.y],[r.x+r.w,r.y+r.h]);});plan.texts.forEach(t=>pts.push([t.x,t.y]));
   if(!pts.length)return{x0:0,y0:0,x1:1000,y1:1000};return{x0:Math.min(...pts.map(q=>q[0])),x1:Math.max(...pts.map(q=>q[0])),y0:Math.min(...pts.map(q=>q[1])),y1:Math.max(...pts.map(q=>q[1]))};}
 function measure(){CW=svg.clientWidth||600;CH=svg.clientHeight||400;}
+function renderVTabs(){
+  const cnt=v=>v===plan.view?plan.members.length:((plan.views[v]||{}).members||[]).length;
+  $('#vtabs').innerHTML=VIEWS.map(([k,n])=>`<button data-view="${k}"${k===plan.view?' class="on"':''}>${n}${cnt(k)?` <span class="mut">(${cnt(k)})</span>`:''}</button>`).join('')+'<span class="sp"></span><span class="mut" style="font-size:12px">Egy terv, közös Darablista</span>';
+}
+function setView(k){
+  if(k===plan.view||!VIEWS.some(v=>v[0]===k))return;
+  plan.views[plan.view]={members:plan.members,rects:plan.rects,texts:plan.texts};
+  const t=plan.views[k]||{members:[],rects:[],texts:[]};delete plan.views[k];
+  plan.members=t.members||[];plan.rects=t.rects||[];plan.texts=t.texts||[];plan.view=k;
+  sel=null;undoS=[];redoS=[];savePlan();renderVTabs();renderPanel();renderParts();updStat();fitView();
+}
 function fitView(){measure();const b=bbox(),w=b.x1-b.x0||1000,h=b.y1-b.y0||1000;V.s=Math.min((CW-100)/w,(CH-90)/h);V.cx=(b.x0+b.x1)/2-12/V.s;V.cy=(b.y0+b.y1)/2;reqDraw();}
 function reqDraw(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;drawCad();});}
 function matColors(){const m=new Map();plan.members.forEach(x=>{const k=x.pid||x.mat;if(!m.has(k))m.set(k,COLORS[m.size%COLORS.length]);});return m;}
@@ -1188,20 +1204,20 @@ function renderHw(){
 }
 function planGroups(p){
   const map=new Map();
-  p.members.forEach(m=>{if(!(m.qty>0))return;const key=m.pid||norm(m.mat);if(!map.has(key))map.set(key,{key,pid:m.pid,mat:m.mat,cat:m.cat,rows:new Map()});
+  allMem(p).forEach(m=>{if(!(m.qty>0))return;const key=m.pid||norm(m.mat);if(!map.has(key))map.set(key,{key,pid:m.pid,mat:m.mat,cat:m.cat,rows:new Map()});
     const g=map.get(key),len=Math.round(mLen(m)),aa=[m.a1,m.a2].sort((x,y)=>x-y),shape=mShape(m),rk=[len,aa[0],aa[1],shape,m.w].join('|');
     if(!g.rows.has(rk))g.rows.set(rk,{names:new Set(),len,a1:aa[0],a2:aa[1],h:m.w,shape,qty:0,ids:[]});const r=g.rows.get(rk);r.qty+=m.qty;r.ids.push(m.id);r.names.add(m.name||'Rúd');});
   return[...map.values()].map(g=>({...g,rows:[...g.rows.values()].sort((a,b)=>b.len-a.len).map(r=>({...r,name:[...r.names].join(', ')}))}));
 }
 function renderParts(){
   const gs=planGroups(plan);let h='';
-  if(!gs.length&&!plan.rects.some(r=>r.role==='sheet')){$('#planParts').innerHTML='';return;}
+  if(!gs.length&&!allRects(plan).some(r=>r.role==='sheet')){$('#planParts').innerHTML='';return;}
   h+=`<div class="card"><h2>Darablista</h2>`;
   gs.forEach((g,gi)=>{const tl=g.rows.reduce((t,r)=>t+r.len*r.qty,0)/1000;
     h+=`<div class="parts"><div class="hd">Megnevezés</div><div class="hd r">Db</div><div class="hd r">Hossz</div><div class="hd r">Szög</div>`;
     g.rows.forEach(r=>{h+=`<div>${esc(r.name)}</div><div class="r">${r.qty}×</div><div class="r"><input class="pl" inputmode="decimal" data-pl="${r.ids.join(',')}" value="${r.len}" aria-label="Hossz, mm"></div><div class="r">${pl(r.a1)}° / ${pl(r.a2)}°</div>`;});
     h+=`<div class="tot"><b>${esc(g.mat)}</b> – összesen ${pl(tl)} m (vágásveszteség nélkül)</div></div>`;});
-  const sh=plan.rects.filter(r=>r.role==='sheet'&&r.qty>0);
+  const sh=allRects(plan).filter(r=>r.role==='sheet'&&r.qty>0);
   if(sh.length)h+=`<div class="parts"><div class="hd">Lemez</div><div class="hd r">Db</div><div class="hd r">Méret</div><div class="hd r">Vastag</div>${sh.map(r=>`<div>${esc(r.name||'Lemez')}</div><div class="r">${r.qty}×</div><div class="r"><b>${fi(r.cw)}×${fi(r.ch)}</b></div><div class="r">${pl(r.t)} mm</div>`).join('')}</div>`;
   $('#planParts').innerHTML=h+'</div>';
 }
@@ -1214,9 +1230,9 @@ $('#planParts').addEventListener('change',e=>{
 });
 $('#planParts').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.pl!=null)e.target.blur();});
 function updStat(){const w=works.find(x=>x.id===plan.id);$('#pStat').textContent=plan.status==='accepted'?'Elfogadva':w&&!isUnsaved()?'Mentve':'Nincs mentve';$('#pStat').className='badge'+(plan.status==='accepted'?' acc':'');}
-function renderPlan(){$('#pName').value=plan.name||'';renderPanel();renderParts();updStat();reqDraw();}
+function renderPlan(){$('#pName').value=plan.name||'';renderVTabs();renderPanel();renderParts();updStat();reqDraw();}
 function saveWork(quiet){
-  if(!plan.members.length&&!plan.rects.length){toast('Üres tervet nem mentek.');return false;}
+  if(!allMem(plan).length&&!allRects(plan).length){toast('Üres tervet nem mentek.');return false;}
   if(!plan.name)plan.name=plan.ans.name||(CATS[plan.cat].n+' '+new Date().toLocaleDateString('hu-HU'));
   savePlan();const c=clone(plan);const i=works.findIndex(w=>w.id===c.id);if(i>=0)works[i]=c;else works.unshift(c);saveWorks();updStat();if(!quiet)toast('Mentve a korábbi munkák közé.');return true;
 }
@@ -1248,7 +1264,7 @@ function cartCompute(p){
     const man=price==null&&p.manual[mk]!=null&&p.manual[mk]!=='';if(man)price=num(p.manual[mk]);
     lines.push({key:mk,name:prod?prod.name:g.mat,url:prod?.url,qty,unit,price,sum:price!=null?price*qty:null,note:`${pl(used)} m kell, ${bars} szál ${fmt(len/1000)} m-es${how}`,editable:!prod});
   });
-  const byT=new Map();p.rects.filter(r=>r.role==='sheet'&&r.qty>0).forEach(r=>{const t=num(r.t)||2;if(!byT.has(t))byT.set(t,[]);for(let k=0;k<r.qty;k++)byT.get(t).push({w:r.cw||r.w,h:r.ch||r.h});});
+  const byT=new Map();allRects(p).filter(r=>r.role==='sheet'&&r.qty>0).forEach(r=>{const t=num(r.t)||2;if(!byT.has(t))byT.set(t,[]);for(let k=0;k<r.qty;k++)byT.get(t).push({w:r.cw||r.w,h:r.ch||r.h});});
   byT.forEach((pcs,t)=>{
     const opts=catList('lemez').filter(q=>q.d.t===t);let best=null;
     opts.forEach(q=>{const r=packSheets(pcs,q.d.W,q.d.L);if(r.over)return;const c=r.n*q.price;if(!best||c<best.c)best={q,n:r.n,c};});
@@ -1267,7 +1283,7 @@ let lastCart=null;
 function renderCart(){
   $('#pstatus').innerHTML=priceStatus();
   const el=$('#cartBox');
-  if(!plan.members.length&&!plan.rects.length){el.innerHTML='<div class="card mut">Még nincs terv. Kezdj egy munkát az „Új munka” fülön, majd fogadd el a látványtervet.</div>';return;}
+  if(!allMem(plan).length&&!allRects(plan).length){el.innerHTML='<div class="card mut">Még nincs terv. Kezdj egy munkát az „Új munka” fülön, majd fogadd el a látványtervet.</div>';return;}
   const c=lastCart=cartCompute(plan);
   let h=c.warns.map(w=>`<div class="warn">${esc(w)}</div>`).join('');
   if(plan.status==='accepted')h+=`<div class="okb">A tervet elfogadtad: ${dstr(plan.acceptedAt)} Akkori anyagköltség: <b>${ft(plan.cartTotal||0)}</b>${PR.data&&plan.priceDate&&plan.priceDate!==PR.data.updated?' – azóta frissültek az árak.':''}</div>`;
@@ -1281,7 +1297,7 @@ function renderCart(){
   el.innerHTML=h;
 }
 function acceptPlan(){
-  if(!plan.members.length&&!plan.rects.length){toast('Előbb készíts látványtervet.');return;}
+  if(!allMem(plan).length&&!allRects(plan).length){toast('Előbb készíts látványtervet.');return;}
   const c=cartCompute(plan);Object.assign(plan,{status:'accepted',acceptedAt:Date.now(),cartTotal:c.total,priceDate:PR.data?.updated||'',priceSrc:PR.src});
   saveWork(true);showTab('cart');toast('Terv elfogadva és mentve.');
 }
@@ -1722,6 +1738,7 @@ document.addEventListener('click',ev=>{
   if(b=q('[data-cat]')){const c=b.dataset.cat;if(c!==plan.cat){if(isUnsaved()&&!confirm('A mostani terv nincs mentve. Új munkát kezdesz?'))return;plan=newPlan(c);sel=null;undoS=[];savePlan();}renderCats();renderForm();$('#qform').scrollIntoView({behavior:'smooth',block:'start'});return;}
   if(b=q('[data-chip]')){plan.ans[b.dataset.chip]=b.dataset.v;savePlan();renderForm();return;}
   if(b=q('[data-from]')){startFrom(b.dataset.from);return;}
+  if(b=q('[data-view]')){setView(b.dataset.view);return;}
   if(b=q('[data-tool]')){setTool(b.dataset.tool);return;}
   if(b=q('[data-act]')){doAct(b.dataset.act);return;}
   if(b=q('[data-hwdel]')){snapshot();plan.hw.splice(+b.dataset.hwdel,1);changed(false);renderHw();return;}
@@ -1756,7 +1773,7 @@ new ResizeObserver(()=>{if(!$('#tab-plan').hidden)reqDraw();}).observe($('#cadw'
 $('#dimsBtn').classList.toggle('on',showDims);$('#orthoBtn').classList.toggle('on',ortho);
 fillHwList();renderInputs();calc();
 let t0='work';try{t0=localStorage.getItem('femtab')||'work'}catch(e){}
-if(t0==='gate')t0='work';if(!TABS.includes(t0))t0='work';if(t0==='plan'&&!plan.members.length)t0='work';
+if(t0==='gate')t0='work';if(!TABS.includes(t0))t0='work';if(t0==='plan'&&!allMem(plan).length)t0='work';
 showTab(t0);
 loadPrices(false);
 addEventListener('online',()=>loadPrices(false));addEventListener('offline',()=>{PR.src=PR.data?'offline':'none';if(!$('#tab-cart').hidden)renderCart();});
