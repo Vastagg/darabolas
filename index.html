@@ -1090,8 +1090,9 @@ svg.addEventListener('wheel',e=>{e.preventDefault();const p=evPt(e),mx=MX(p.x),m
 function setTool(t){tool=t;$$('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));reqDraw();}
 
 /* Tulajdonságok panel */
+let pQ='',pAll=false;
 function profOptions(cur,cats=['zart','lapos','szog','u']){
-  let h='';cats.forEach(c=>{const l=pickList(c,cur);if(l.length)h+=`<optgroup label="${CATN[c]}">${l.map(p=>`<option value="${p.id}"${p.id===cur?' selected':''}>${esc(CATN[c]+' '+shortName(p))}</option>`).join('')}</optgroup>`;});return h;
+  let h='';const q=norm(pQ).replace(/×/g,'x').split(/\s+/).filter(Boolean);cats.forEach(c=>{let l=pAll?catList(c):pickList(c,cur);if(q)l=l.filter(p=>p.id===cur||q.every(w=>norm(CATN[c]+' '+p.name+' '+shortName(p)).replace(/×/g,'x').includes(w)));if(l.length)h+=`<optgroup label="${CATN[c]}">${l.map(p=>`<option value="${p.id}"${p.id===cur?' selected':''}>${esc(CATN[c]+' '+shortName(p))}</option>`).join('')}</optgroup>`;});return h;
 }
 const fld=(k,l,v,o='')=>`<label>${l}<input inputmode="decimal" data-mp="${k}" value="${esc(v)}" ${o}></label>`;
 function renderPanel(){
@@ -1101,7 +1102,7 @@ function renderPanel(){
     const R=resolve(o.cat||'zart',o.pid||o.mat),hasList=catList('zart').length>0,ang=r1(Math.atan2(o.y2-o.y1,o.x2-o.x1)*180/Math.PI);
     el.innerHTML=`<div class="card"><h2>Rúd</h2>
     <div class="row n"><label>Megnevezés<input data-mp="name" value="${esc(o.name)}"></label><button class="x" data-act="del" aria-label="Törlés" title="Törlés">×</button></div>
-    ${hasList?`<label style="margin-bottom:8px">Profil<select data-mp="pid">${o.pid&&PIDX.has(o.pid)?'':`<option value="" selected>${esc(o.mat)} (nincs az árlistán)</option>`}${profOptions(o.pid)}</select></label>`:`<label style="margin-bottom:8px">Anyag megnevezése<input data-mp="mat" value="${esc(o.mat)}"></label>`}
+    ${hasList?`<div class="row g2" style="margin:0 0 6px;align-items:end"><label>Profil keresése<input data-mp="pq" value="${esc(pQ)}" placeholder="pl. 40x20 vagy U"></label><label class="chk" style="white-space:nowrap"><input type="checkbox" data-mp="pall"${pAll?' checked':''}> Mind (nem csak ★)</label></div><label style="margin-bottom:8px">Profil<select data-mp="pid">${o.pid&&PIDX.has(o.pid)?'':`<option value="" selected>${esc(o.mat)} (nincs az árlistán)</option>`}${profOptions(o.pid)}</select></label>`:`<label style="margin-bottom:8px">Anyag megnevezése<input data-mp="mat" value="${esc(o.mat)}"></label>`}
     <div class="row g">${fld('qty','Darab',o.qty)}${fld('w','Szélesség a rajzon (mm)',o.w)}<button class="sm" data-act="rot" title="A profil másik oldala kerüljön a rajz síkjába" ${R.d.a===R.d.b?'disabled':''}>Elforgatás</button></div>
     <div class="row g2">${fld('len','Vágott hossz (mm)',r1(mLen(o)))}${fld('ang','Irány (°)',ang)}</div>
     <div class="row g4">${fld('x1','X₁',o.x1)}${fld('y1','Y₁',o.y1)}${fld('x2','X₂',o.x2)}${fld('y2','Y₂',o.y2)}</div>
@@ -1128,6 +1129,12 @@ function setMemLen(o,n){
   o.x2=r1(o.x1+ux*cl);o.y2=r1(o.y1+uy*cl);
 }
 function onPanelInput(t){
+  if(t.dataset.mp==='pq'||t.dataset.mp==='pall'){
+    if(t.dataset.mp==='pq')pQ=t.value;else pAll=t.checked;
+    const o=selObj(),sel=$('#panel select[data-mp="pid"]');
+    if(o&&sel)sel.innerHTML=(o.pid&&PIDX.has(o.pid)?'':`<option value="" selected>${esc(o.mat)} (nincs az árlistán)</option>`)+profOptions(o.pid);
+    return;
+  }
   const o=selObj();if(!o)return;const k=t.dataset.mp,v=t.value;
   if(!drag||drag.t!=='typing'){snapshot();drag={t:'typing'};setTimeout(()=>{if(drag&&drag.t==='typing')drag=null;},800);}
   if(k==='name'||k==='mat'){o[k]=v;}
