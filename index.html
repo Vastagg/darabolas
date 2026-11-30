@@ -999,7 +999,7 @@ const dmVol=dm=>{const m=String(dm||'').replace(/,/g,'.').match(/(\d+(?:\.\d+)?)
 function asmItems(){return[...PIDX.values()].filter(p=>p.cat==='vasalat'||p.cat==='egyeb'||p.mine&&p.theme==='szinpad').sort((a,b)=>((themeOf(b)==='szinpad')-(themeOf(a)==='szinpad'))||String(a.name).localeCompare(String(b.name),'hu'));}
 function asmTotals(){let sum=0,kg=0,vol=0,miss=0,n=0;asm.rows.forEach(r=>{const p=PIDX.get(r.pid),q=num(r.qty);if(!p||!(q>0))return;n+=q;if(p.price>0)sum+=p.price*q;else miss++;kg+=(p.kg||0)*q;vol+=dmVol(p.dm)*q;});return{sum,kg,vol,miss,n};}
 function asmTotHtml(t){return`<div class="total"><span>Összesen${t.miss?` <span class="mut">(${t.miss} tétel ára hiányzik)</span>`:''}</span><b>${ft(t.sum)}</b></div>
-  <p class="mut" style="margin:6px 0 0">${t.n>0?`${pl(t.n)} db tétel`:''}${t.kg>0?` · tömeg kb. <b>${fi(t.kg)} kg</b>`:''}${t.vol>0?` · befoglaló térfogat kb. <b>${pl(Math.round(t.vol*10000)/10000)} m³</b>`:''}</p>`;}
+  <p class="mut" style="margin:6px 0 0">${t.n>0?`${pl(t.n)} db tétel`:''}${t.kg>0?` · tömeg kb. <b>${fi(t.kg)} kg</b>`:''}${t.vol>0?` · befoglaló térfogat kb. <b>${fi(t.vol*1000)} dm³</b>`:''}</p>`;}
 function renderAsm(){
   const el=$('#asmBox');if(!asmOpen){el.hidden=true;$('#wrkForm').hidden=false;return;}
   el.hidden=false;$('#wrkForm').hidden=true;
@@ -1015,7 +1015,7 @@ function renderAsm(){
   <div class="btns"><button class="go" data-asm-cart="1">Kosárba</button><button class="alt" data-asm-copy="1">Lista másolása szövegként</button></div></div>`;
   el.innerHTML=h;
 }
-function asmText(){const t=asmTotals();return[(asm.name||'Színpadtechnikai összeállítás'),...asm.rows.map(r=>{const p=PIDX.get(r.pid);return p&&num(r.qty)>0?`${p.name}: ${pl(num(r.qty))} ${p.unit}${p.price>0?' – '+ft(p.price*num(r.qty)):''}`:null;}).filter(Boolean),`Összesen: ${ft(t.sum)} (bruttó)`,...(t.kg>0?[`Tömeg: kb. ${fi(t.kg)} kg`]:[]),...(t.vol>0?[`Befoglaló térfogat: kb. ${pl(Math.round(t.vol*10000)/10000)} m³`]:[])].join('\n');}
+function asmText(){const t=asmTotals();return[(asm.name||'Színpadtechnikai összeállítás'),...asm.rows.map(r=>{const p=PIDX.get(r.pid);return p&&num(r.qty)>0?`${p.name}: ${pl(num(r.qty))} ${p.unit}${p.price>0?' – '+ft(p.price*num(r.qty)):''}`:null;}).filter(Boolean),`Összesen: ${ft(t.sum)} (bruttó)`,...(t.kg>0?[`Tömeg: kb. ${fi(t.kg)} kg`]:[]),...(t.vol>0?[`Befoglaló térfogat: kb. ${fi(t.vol*1000)} dm³`]:[])].join('\n');}
 function asmToCart(){
   const rows=asm.rows.filter(r=>PIDX.get(r.pid)&&num(r.qty)>0);if(!rows.length){toast('Válassz legalább egy tételt.');return;}
   if(isUnsaved()&&!confirm('A mostani terv nincs mentve. Felülírod az összeállítással?'))return;
