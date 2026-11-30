@@ -115,6 +115,8 @@ ol{margin:0;padding-left:22px;font-size:14px}ol li{margin:2px 0}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:15px;z-index:9;box-shadow:0 4px 16px #0004}
 /* darablista szerkesztés */
 .pl{width:84px;min-height:36px;padding:4px 8px;text-align:right;font-weight:700}
+/* kiosztás */
+.arr{margin:6px 0 8px}.arr summary{cursor:pointer;font-weight:600;padding:6px 0}
 /* felmérés */
 .fl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.fl>*{flex:0 0 auto}
 .fth{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:10px 0}
@@ -516,6 +518,8 @@ function cutTo(m,end,dx,dy){
 /* ============ GENERÁTOROK ============ */
 function G(){
   const g={M:[],R:[],X:[],HW:[],errs:[],warn:[],info:[]};
+  g.V={front:{M:g.M,R:g.R,X:g.X}};
+  g.view=k=>{if(!g.V[k])g.V[k]={M:[],R:[],X:[]};g.M=g.V[k].M;g.R=g.V[k].R;g.X=g.V[k].X;};
   g.bar=(x1,y1,x2,y2,res,name,o={})=>{const m={id:uid(),x1:r1(x1),y1:r1(y1),x2:r1(x2),y2:r1(y2),w:o.w??res.d.a,pid:res.pid,mat:res.name,cat:res.cat,a1:0,k1:1,a2:0,k2:1,qty:o.qty??1,name,kgm:r2(kgPerM(res))};g.M.push(m);return m;};
   g.rect=(x,y,w,h,o={})=>{const r={id:uid(),x:r1(x),y:r1(y),w:r1(w),h:r1(h),role:o.role||'ref',name:o.name||'',t:o.t||0,qty:o.qty??1,cw:r1(o.cw??w),ch:r1(o.ch??h)};g.R.push(r);return r;};
   g.text=(x,y,s)=>g.X.push({x,y,s});
@@ -815,6 +819,41 @@ function genStair(A){
   drawGround(xmax,y);g.text(xmax/2,y+120,`Lépcső ${fi(Wd)} mm széles, ${fi(H)} mm szintkülönbség`);
   return g;
 }
+function genCart(A){
+  const g=G(),n=Math.max(1,Math.floor(num(A.n))||1),PL=num(A.pl),pt=num(A.pt),pitch=num(A.pitch),c=cnt(A);
+  if(!(PL>0&&pitch>0&&pt>0)){g.errs.push('Add meg a lap méretét, vastagságát és az osztásközt.');return g;}
+  const U=resolve('u',A.up),F=resolve('zart',A.fp),fw=F.d.a,us=U.d.s||2,ub=U.d.b,ua=U.d.a,edge=nn(A.edge),dcl=nn(A.dcl),lift=nn(A.lift),cas=nn(A.cas);
+  const inner=U.d.a-2*us;
+  if(inner<pt+nn(A.carpet))g.warn.push(`Az U-profil belső nyílása (${pl(inner)} mm) kisebb, mint a lap vastagsága szőnyeggel (${pl(pt+nn(A.carpet))} mm). Válassz nagyobb U-profilt.`);
+  if(pitch<ua+2)g.warn.push('Az osztásköz kisebb, mint az U-profil szélessége: a profilok összeérnek.');
+  const Di=PL+dcl,Wi=n*pitch+2*edge,Hc=PL+lift,Hf=Hc+2*us,Do=Di+2*fw,Wo=Wi+2*fw,Hpost=Hf-2*fw,z0=cas;
+  /* felülnézet: X = szélesség, Y = mélység */
+  g.view('top');
+  const xs=i=>fw+edge+pitch*(i+0.5);
+  g.bar(fw/2,0,fw/2,Do,F,'Keret hosszanti (alsó + felső)',{qty:2*c});g.bar(Wo-fw/2,0,Wo-fw/2,Do,F,'Keret hosszanti (alsó + felső)',{qty:2*c});
+  g.bar(fw,fw/2,Wo-fw,fw/2,F,'Keret keresztirányú (alsó + felső)',{qty:2*c});g.bar(fw,Do-fw/2,Wo-fw,Do-fw/2,F,'Keret keresztirányú (alsó + felső)',{qty:2*c});
+  for(let i=0;i<n;i++)g.bar(xs(i),fw,xs(i),fw+Di,U,'U-profil sín (alsó + felső)',{qty:2*c,w:ua});
+  g.text(Wo/2,Do+90,'Felülnézet');
+  /* oldalnézet: X = mélység, Y = magasság */
+  g.view('side');
+  g.bar(fw/2,z0+fw,fw/2,z0+fw+Hpost,F,'Oszlop',{qty:2*c});g.bar(Do-fw/2,z0+fw,Do-fw/2,z0+fw+Hpost,F,'Oszlop',{qty:2*c});
+  g.bar(0,z0+fw/2,Do,z0+fw/2,F,'Alsó keret (oldalnézet)',{qty:0});g.bar(0,z0+Hf-fw/2,Do,z0+Hf-fw/2,F,'Felső keret (oldalnézet)',{qty:0});
+  if(A.brace)brace(g,{ix:fw,iy:z0+fw,Wi:Do-2*fw,Hi:Hpost},resolve('zart',A.brp),2*c);
+  g.rect(0,0,Do,Math.max(1,z0),{role:'ref',name:'Görgők helye ('+pl(z0)+' mm)'});
+  g.text(Do/2,z0+Hf+90,'Oldalnézet');
+  /* elölnézet: X = szélesség, Y = magasság */
+  g.view('front');
+  g.bar(fw/2,z0+fw,fw/2,z0+fw+Hpost,F,'Oszlop (elölnézet)',{qty:0});g.bar(Wo-fw/2,z0+fw,Wo-fw/2,z0+fw+Hpost,F,'Oszlop (elölnézet)',{qty:0});
+  g.bar(0,z0+fw/2,Wo,z0+fw/2,F,'Alsó keret (elölnézet)',{qty:0});g.bar(0,z0+Hf-fw/2,Wo,z0+Hf-fw/2,F,'Felső keret (elölnézet)',{qty:0});
+  for(let i=0;i<n;i++){const x=xs(i);
+    g.rect(x-ua/2,z0,ua,ub,{role:'ref',name:'Alsó U-profil'});
+    g.rect(x-ua/2,z0+Hf-ub,ua,ub,{role:'ref',name:'Felső U-profil'});
+    g.rect(x-pt/2,z0+us,pt,PL,{role:'ref',name:'Lap '+(i+1)});}
+  g.text(Wo/2,z0+Hf+90,'Elölnézet');
+  g.info.push(`Belső méret: szélesség ${pl(Wi)}, mélység ${pl(Di)}, magasság (U-sínek között) ${pl(Hc)} mm.`,`Külső méret: ${pl(Wo)} × ${pl(Do)} × ${pl(Hf)} mm, görgőkkel együtt ${pl(Hf+z0)} mm.`,`${n} lap, ${pl(pitch)} mm osztással (lap + konusz kb. ${pl(pitch)} mm).`);
+  g.hw('Forgó görgő (fékkel)',null,4*c,`Teherbírás: ${n} lap × kb. ${pl(PL*PL*pt*7.85e-6)} kg/lap`);
+  return g;
+}
 function genFree(A){const g=G(),P=resolve('zart',A.dp);g.bar(0,0,1000,0,P,'Rúd');g.text(500,150,'Rajzolj a „+ Rúd” gombbal');return g;}
 
 /* Kérdések */
@@ -898,6 +937,14 @@ const CATS={
     q:[TX('name','Megnevezés'),N('count','Darabszám',1),N('W','Szélesség (mm)',1000),N('D','Mélység (mm)',400),N('H','Magasság (mm)',1800),
       N('n','Polcszintek száma',5),N('bottom','Alsó polc magassága (mm)',100),P('up','Oszlop profilja','zart','30x30x2'),P('bp','Polctartó profilja','zart','30x20x2'),
       C('sheets','Acéllemez polclapok',false),P('sp','Polclap vastagsága','lemez','1.5',{show:a=>a.sheets})]},
+  kocsi:{n:'Lapkocsi (színpadtechnika)',d:'Truss tartó vaslapok szállító kocsija, U-sínekkel',gen:genCart,area:a=>0,
+    q:[TX('name','Megnevezés'),N('count','Darabszám',1),
+      H('Lapok'),N('n','Lapok száma a kocsiban',4),N('pl','Lap oldalmérete, négyzetes (mm)',800),N('pt','Lap vastagsága (mm)',6),N('carpet','Szőnyeg vastagsága alul (mm)',2),
+      N('pitch','Osztásköz (lap + konusz, mm)',50),
+      H('Szerkezet'),P('up','U-profil (sín)','u','20x20x2'),P('fp','Keret profilja','zart','30x30x2'),
+      N('edge','Szabad hely a szélső sínek és az oldal között (mm)',15),N('dcl','Mélységi hézag a lapok körül (mm)',20),N('lift','Behelyezési hézag a sínek között (mm)',20),N('cas','Görgők magassága (mm)',100),
+      C('brace','Átlós merevítő az oldalakon',true),P('brp','Merevítő profilja','zart','20x20x1.5',{show:a=>a.brace}),
+      T('A lapok élükre állva, a kocsi tetején és alján lévő U-sínekbe csúsznak. A Látványterven három nézet jön létre: felülnézet (keret és sínsor), oldalnézet (oszlopok, átló), elölnézet (lapok a sínekben). A darabszámok közösek, egy rúd csak egyszer számít.')]},
   egyedi:{n:'Egyedi szerkezet',d:'Üres rajzlap, szabad tervezés',gen:genFree,area:()=>0,
     q:[TX('name','Megnevezés'),P('dp','Alapértelmezett profil','zart','40x40x2'),T('Üres rajzlapot kapsz. A Látványterv fülön rudakat és lemezeket rajzolhatsz, a program a vágási hosszakat és szögeket a rajzból számolja.')]}
 };
@@ -989,7 +1036,7 @@ function generate(){
   const g=CATS[plan.cat].gen(plan.ans);
   $('#qerr').innerHTML=g.errs.map(e=>`<div class="err">${esc(e)}</div>`).join('');
   if(g.errs.length){$('#qerr').scrollIntoView({behavior:'smooth',block:'center'});return;}
-  Object.assign(plan,{members:g.M,rects:g.R,texts:g.X,views:{},view:'front',hw:g.HW,info:[...g.warn.map(w=>'⚠ '+w),...g.info],dirty:false,status:'draft'});
+  Object.assign(plan,{members:g.V.front.M,rects:g.V.front.R,texts:g.V.front.X,views:Object.fromEntries(Object.entries(g.V).filter(([k])=>k!=='front').map(([k,v])=>[k,{members:v.M,rects:v.R,texts:v.X}])),view:'front',hw:g.HW,info:[...g.warn.map(w=>'⚠ '+w),...g.info],dirty:false,status:'draft'});
   if(plan.ans.name)plan.name=plan.ans.name;
   sel=null;undoS=[];redoS=[];savePlan();showTab('plan');fitView();renderPlan();
 }
@@ -1106,7 +1153,7 @@ svg.addEventListener('wheel',e=>{e.preventDefault();const p=evPt(e),mx=MX(p.x),m
 function setTool(t){tool=t;$$('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));reqDraw();}
 
 /* Tulajdonságok panel */
-let pQ='',pAll=false;
+let pQ='',pAll=false,kN=4,kP=50,kS='',kD='x',kOpen=false;
 function profOptions(cur,cats=['zart','lapos','szog','u']){
   let h='';const q=norm(pQ).replace(/×/g,'x').split(/\s+/).filter(Boolean);cats.forEach(c=>{let l=pAll?catList(c):pickList(c,cur);if(q)l=l.filter(p=>p.id===cur||q.every(w=>norm(CATN[c]+' '+p.name+' '+shortName(p)).replace(/×/g,'x').includes(w)));if(l.length)h+=`<optgroup label="${CATN[c]}">${l.map(p=>`<option value="${p.id}"${p.id===cur?' selected':''}>${esc(CATN[c]+' '+shortName(p))}</option>`).join('')}</optgroup>`;});return h;
 }
@@ -1125,6 +1172,10 @@ function renderPanel(){
     <div class="row g2">${fld('a1','1. vég vágásszög (°)',o.a1)}${fld('a2','2. vég vágásszög (°)',o.a2)}</div>
     <div class="row g2"><button class="sm" data-act="flip1">1. vég: hosszabb oldal csere</button><button class="sm" data-act="flip2">2. vég: hosszabb oldal csere</button></div>
     <div class="row g2"><button class="sm" data-act="miter">Gér a csatlakozó elemekhez</button><button class="sm" data-act="square">Egyenes végek</button></div>
+    <details class="arr"${kOpen?' open':''}><summary>Kiosztás (több másolat egyenletesen)</summary>
+      <div class="row g">${fld('kn','Darab összesen',kN)}${fld('kp','Osztás (mm)',kP)}${fld('ks','vagy teljes táv (mm)',kS)}</div>
+      <div class="row g2" style="margin:0 0 6px"><label>Irány<select data-mp="kd">${[['x','Jobbra'],['-x','Balra'],['y','Fel'],['-y','Le']].map(([v,n])=>`<option value="${v}"${kD===v?' selected':''}>${n}</option>`).join('')}</select></label><button class="sm go" data-act="array" style="align-self:end">Kiosztás</button></div>
+      <p class="help" style="margin:0 0 6px">Az osztás a rudak közepének távolsága. Ha a teljes távot adod meg, az osztást a program számolja: táv ÷ (darab − 1).</p></details>
     <div class="row g2" style="margin:0"><button class="sm" data-act="dup">Másolat</button><button class="sm danger" data-act="del">Törlés</button></div>
     <p class="help" style="margin:10px 0 0">${o.qty>0?'':'Darabszám 0: csak a rajzon látszik, nem kerül a darablistába. '}A 0° egyenes vágás, a 45° gérvágás. Az 1. vég az X₁,Y₁ pontnál van.</p></div>`;
   }else{
@@ -1145,6 +1196,7 @@ function setMemLen(o,n){
   o.x2=r1(o.x1+ux*cl);o.y2=r1(o.y1+uy*cl);
 }
 function onPanelInput(t){
+  if(['kn','kp','ks','kd'].includes(t.dataset.mp)){kOpen=true;const k=t.dataset.mp;if(k==='kn')kN=t.value;else if(k==='kp')kP=t.value;else if(k==='ks')kS=t.value;else kD=t.value;return;}
   if(t.dataset.mp==='pq'||t.dataset.mp==='pall'){
     if(t.dataset.mp==='pq')pQ=t.value;else pAll=t.checked;
     const o=selObj(),sel=$('#panel select[data-mp="pid"]');
@@ -1189,6 +1241,13 @@ function doAct(a){
   if(a==='hwAdd'){snapshot();plan.hw.push({id:uid(),name:'',pid:'',qty:1,note:''});changed(true);renderHw();return;}
   if(!o)return;snapshot();
   if(a==='del'){plan.members=plan.members.filter(x=>x!==o);plan.rects=plan.rects.filter(x=>x!==o);sel=null;}
+  else if(a==='array'){
+    const n=Math.floor(num(kN)),sp=num(kS),pt=sp>0&&n>1?sp/(n-1):num(kP);
+    if(!(n>=2&&n<=200)||!(pt>0)||o.x1==null){undoS.pop();toast('Adj meg legalább 2 darabot és pozitív osztást (vagy teljes távot).');return;}
+    const d={x:[1,0],'-x':[-1,0],y:[0,1],'-y':[0,-1]}[kD]||[1,0];
+    for(let i=1;i<n;i++){const c=clone(o);c.id=uid();c.x1=r1(o.x1+d[0]*pt*i);c.x2=r1(o.x2+d[0]*pt*i);c.y1=r1(o.y1+d[1]*pt*i);c.y2=r1(o.y2+d[1]*pt*i);plan.members.push(c);}
+    kOpen=true;toast(`${n-1} új másolat, osztás ${pl(pt)} mm.`);
+  }
   else if(a==='dup'){const c=clone(o);c.id=uid();if(c.x1!=null){const d=Math.max(50,o.w*2);c.x1+=d;c.x2+=d;plan.members.push(c);}else{c.x+=o.w+50;plan.rects.push(c);}sel=c.id;}
   else if(a==='flip1')o.k1=-o.k1;else if(a==='flip2')o.k2=-o.k2;
   else if(a==='square'){o.a1=0;o.a2=0;}
