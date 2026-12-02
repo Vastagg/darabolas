@@ -637,7 +637,10 @@ function genWicket(A){
   if(LP){
     const cap=nn(A.lpcap),lh=H-cap,cx=hR?lpw/2:W-lpw/2;
     g.bar(cx,gr,cx,gr+lh,LP,'Zár oldali oszlop (pillérhez csavarozva)',{qty:c});
-    if(A.lpbar){const LB=resolve('lapos',A.lpb);g.bar(cx,gr,cx,gr+lh,LB,'Ütköző, takaró laposvas (az oszlopra hegesztve)',{qty:c});
+    if(A.lpbar){const LB=resolve('lapos',A.lpb);const ov=nn(A.lpov),edge=hR?lpw+gl+ov:W-lpw-gl-ov,bx=hR?edge-LB.d.a/2:edge+LB.d.a/2;
+      g.bar(bx,gr,bx,gr+lh,LB,'Ütköző, takaró laposvas (az oszlopra hegesztve, a kapuszárnyra rányúlik)',{qty:c});
+      if(LB.d.a-gl-ov<10)g.warn.push('A laposvas kevesebb mint 10 mm-en fekszik az oszlopon, a rányúlást érdemes csökkenteni.');
+      g.info.push(`A laposvas ${fi(ov)} mm-rel ráfed a kapuszárnyra (a ${fi(gl)} mm-es hézag fölött), így a kapu nem nyílhat kifelé, az utca felé.`);
       if(LB.d.a<30||LB.d.a>40)g.warn.push(`Az ütköző laposvas szélessége ${fi(LB.d.a)} mm, a megszokott 30–40 mm-től eltér.`);
       if(LB.d.a>lpw)g.warn.push('Az ütköző laposvas szélesebb az oszlopnál.');}
     const nf=Math.max(3,Math.ceil(lh/500)+1);
@@ -912,6 +915,7 @@ const CATS={
       S('lpfix','Oszlop rögzítése a pillérhez',[['beton','Betonba, alapcsavarral'],['tegla','Téglába, tipli + állványcsavar']],'beton',{show:a=>a.lpost}),
       C('lpbar','Ütköző, takaró laposvas az oszlopra hegesztve (hossza az oszlop hossza)',true,{show:a=>a.lpost}),
       P('lpb','Laposvas (szélesség × vastagság)','lapos','40x4',{show:a=>a.lpost&&a.lpbar}),
+      N('lpov','Laposvas rányúlása a kapuszárnyra (mm) – ennek ütközik a kapu, nem nyílik az utca felé',15,{show:a=>a.lpost&&a.lpbar}),
       T('Az oszlop szélessége levonódik a nyílásból, így a kapuszárny keskenyebb lesz.',{show:a=>a.lpost}),
       S('lock','Zár',[['portal','Portálzár'],['box','Zárláda, zárbetéttel'],['none','Nincs']],'portal'),
       S('handle','Kilincs',[['norm','Normál'],['off','Eltolt'],['none','Nincs']],'norm'),N('ho','Kilincs eltolása a zár oldali éltől (mm)',150,{show:a=>a.handle==='off'}),N('hh','Kilincs magassága a talajtól (mm)',1000),
