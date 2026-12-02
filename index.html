@@ -637,6 +637,9 @@ function genWicket(A){
   if(LP){
     const cap=nn(A.lpcap),lh=H-cap,cx=hR?lpw/2:W-lpw/2;
     g.bar(cx,gr,cx,gr+lh,LP,'Zár oldali oszlop (pillérhez csavarozva)',{qty:c});
+    if(A.lpbar){const LB=resolve('lapos',A.lpb);g.bar(cx,gr,cx,gr+lh,LB,'Ütköző, takaró laposvas (az oszlopra hegesztve)',{qty:c});
+      if(LB.d.a<30||LB.d.a>40)g.warn.push(`Az ütköző laposvas szélessége ${fi(LB.d.a)} mm, a megszokott 30–40 mm-től eltér.`);
+      if(LB.d.a>lpw)g.warn.push('Az ütköző laposvas szélesebb az oszlopnál.');}
     const nf=Math.max(3,Math.ceil(lh/500)+1);
     if(A.lpfix==='tegla'){g.hw('Tipli (téglába)',null,nf*c,'az oszlop rögzítéséhez, oszloponként '+nf+' db');g.hw('Állványcsavar',null,nf*c,'az oszlop rögzítéséhez');}
     else g.hw('Alapcsavar (betonba)',null,nf*c,'az oszlop rögzítéséhez, oszloponként '+nf+' db');
@@ -907,6 +910,8 @@ const CATS={
       C('lpost','Zár oldali oszlop (pillérhez csavarozva, ebbe fogják a zártok a kaput)',false),
       P('lpp','Oszlop profilja','zart','40x40x2',{show:a=>a.lpost}),N('lpcap','Kupak vastagsága (mm) – az oszlop ennyivel rövidebb a kapu függőleges keretnél',3,{show:a=>a.lpost}),
       S('lpfix','Oszlop rögzítése a pillérhez',[['beton','Betonba, alapcsavarral'],['tegla','Téglába, tipli + állványcsavar']],'beton',{show:a=>a.lpost}),
+      C('lpbar','Ütköző, takaró laposvas az oszlopra hegesztve (hossza az oszlop hossza)',true,{show:a=>a.lpost}),
+      P('lpb','Laposvas (szélesség × vastagság)','lapos','40x4',{show:a=>a.lpost&&a.lpbar}),
       T('Az oszlop szélessége levonódik a nyílásból, így a kapuszárny keskenyebb lesz.',{show:a=>a.lpost}),
       S('lock','Zár',[['portal','Portálzár'],['box','Zárláda, zárbetéttel'],['none','Nincs']],'portal'),
       S('handle','Kilincs',[['norm','Normál'],['off','Eltolt'],['none','Nincs']],'norm'),N('ho','Kilincs eltolása a zár oldali éltől (mm)',150,{show:a=>a.handle==='off'}),N('hh','Kilincs magassága a talajtól (mm)',1000),
