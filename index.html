@@ -529,8 +529,13 @@ function G(){
   g.hw=(name,prod,qty,note)=>{if(qty>0)g.HW.push({id:uid(),name:prod?prod.name:name,pid:prod?prod.id:'',qty,note:note||''});};
   return g;
 }
-function frame(g,x,y,W,H,res,corner,qty,label='Keret'){
+function frame(g,x,y,W,H,res,corner,qty,label='Keret',bot=null){
   const w=res.d.a,h=w/2;
+  if(bot){const wb=bot.d.a,hb=wb/2;
+    g.bar(x+h,y+wb,x+h,y+H,res,label+' függőleges',{qty});g.bar(x+W-h,y+wb,x+W-h,y+H,res,label+' függőleges',{qty});
+    g.bar(x,y+hb,x+W,y+hb,bot,label+' alsó (görgős) vízszintes',{qty});g.bar(x+w,y+H-h,x+W-w,y+H-h,res,label+' felső vízszintes',{qty});
+    return{ix:x+w,iy:y+wb,Wi:W-2*w,Hi:H-w-wb};
+  }
   if(corner==='tompa'){
     g.bar(x+h,y,x+h,y+H,res,label+' függőleges',{qty});g.bar(x+W-h,y,x+W-h,y+H,res,label+' függőleges',{qty});
     g.bar(x+w,y+h,x+W-w,y+h,res,label+' vízszintes',{qty});g.bar(x+w,y+H-h,x+W-w,y+H-h,res,label+' vízszintes',{qty});
@@ -586,7 +591,10 @@ function genGate(A){
     g.bar(xL-pw/2,-e,xL-pw/2,top,P,'Oszlop',{qty:c});g.bar(xR+pw/2,-e,xR+pw/2,top,P,'Oszlop',{qty:c});
     if(A.type==='cant'||A.type==='slide')g.info.push('Toló- és úszókapunál az oszlop a nyílás két szélén áll.');
   }else{g.rect(xL-100,0,100,top,{role:'ref',name:'Oszlop (meglévő)'});g.rect(xR,0,100,top,{role:'ref',name:'Oszlop (meglévő)'});}
-  xs.forEach(x0=>{const b=frame(g,x0,gr,Wl,H,F,A.corner,c);if(A.brace)brace(g,b,resolve('zart',A.brp),c);fill(g,A,b,c);});
+  const RB=A.type==='slide'&&A.rbp?resolve('zart',A.rbp):null;
+  if(RB&&H-fw-RB.d.a<=0){g.errs.push('Az alsó szelvény túl nagy ehhez a magassághoz.');return g;}
+  xs.forEach(x0=>{const b=frame(g,x0,gr,Wl,H,F,A.corner,c,'Keret',RB);if(A.brace)brace(g,b,resolve('zart',A.brp),c);fill(g,A,b,c);});
+  if(RB)g.info.push(`Tolókapu: az alsó, görgős szelvény ${fi(RB.d.a)}×${fi(RB.d.b)} mm, oldalról a ${fi(RB.d.a)} mm látszik. A kapu teljes hosszában fut, az oldalsó függőlegesek erre ülnek.`);
   g.text(xs[0]+Wl/2,gr+H+60,(leaves===2?'2 szárny, egyenként ':'Szárny ')+fi(Wl)+' × '+fi(H)+' mm');
   if(swing){
     g.hw('Forgáspont (zsanér)',findHw('állítható forgáspont','anyás','m20'),2*leaves*c);
@@ -895,7 +903,7 @@ const CATS={
       C('ut','Felső vezető U-profil (30×30×2)',true,{show:a=>a.type==='cant'}),N('rin','Belső görgő távolsága a nyílás szélétől (mm)',160,{show:a=>a.type==='cant'}),
       N('rB','Görgőcsoportok távolsága (mm, 0 = a konzolos hossz ⅓-a)',0,{show:a=>a.type==='cant'}),N('rmax','Görgő megengedett terhelése (kg, 0 = nem ellenőrzi)',0,{show:a=>a.type==='cant'}),
       T('A szárny szélessége = nyílás − hézagok.',{show:swing}),T('A szárny szélessége = nyílás + átfedés mindkét oldalon + farok. Úszókapunál a farok általában a nyílás fele.',{show:slide}),
-      H('Keret'),P('fp','Keret profilja','zart','40x40x2'),CORNER,...FILL('vert'),...BRACE(true),
+      H('Keret'),P('fp','Keret profilja','zart','40x40x2'),P('rbp','Alsó (görgős) szelvény – oldalról a nagyobbik méret látszik','zart','60x40x3',{show:a=>a.type==='slide'}),CORNER,...FILL('vert'),...BRACE(true),
       H('Oszlopok és vasalat'),C('posts','Az oszlopokat is én gyártom',false),P('pp','Oszlop profilja','zart','80x80x3',{show:a=>a.posts}),N('embed','Betonba kerülő rész (mm)',600,{show:a=>a.posts}),
       S('lock','Zár',[['portal','Portálzár kilinccsel'],['none','Nincs']],'portal',{show:swing})],
     onChange:(a,k)=>{if(k==='type'){if(a.type==='cant'&&!(num(a.tail)>0))a.tail=Math.round(num(a.W)*0.5/10)*10;if(a.type==='slide')a.tail=0;}}},
