@@ -458,8 +458,24 @@ function parseDims(p){
   return{a:+m[1],b:+m[2],s:m[3]?+m[3]:0,len};
 }
 /* Az árlista árai mellé a saját árak (felülírják) és a saját tételek kerülnek. p.price0 = az árlista eredeti ára. */
+/* Más beszerzésből származó tételek (számla alapján). Az ár a ténylegesen fizetett bruttó egységár, kedvezménnyel. Az Anyagtárban átírható. */
+const EXTRA_ITEMS=(()=>{const RD='Rolling Door Kft',BP='Barkácspiac Bt.',rd=(id,name,price,theme,cikk)=>({id:'ext-rd-'+id,name,price,unit:'db',cat:'vasalat',theme,src:RD,sdate:'2026.09.30.',disc:'10% engedmény',cikk}),
+  bp=(id,name,price,list)=>({id:'ext-bp-'+id,name,price,unit:'db',cat:'vasalat',theme:'dugo',src:BP,sdate:'2026.11.06.',disc:'8% kedvezmény, listaár '+String(list).replace('.',',')+' Ft'});
+  return[
+  rd('gorgo','Tolókapu görgő 80 mm, Ø20 mm-es profilhoz, süllyeszthető, csavarozós',2430,'kapu'),
+  rd('sin','Tolókapu sín 20 mm-es profil, csavarozható',6840,'kapu','3220'),
+  rd('kampo','Kampószár, tűkulcsos',2250,'zar','1730'),
+  rd('vezgorgo','Vezető görgő műanyag D=25 mm',522,'kapu','3447'),
+  rd('menetes','Menetes szár M10×1000 mm 8.8',675,'dugo'),
+  rd('felsofogado','Felső fogadó 40 mm, gumis görgővel',2115,'kapu','3602'),
+  rd('utkozo','Hegeszthető ütköző',900,'kapu','1518'),
+  rd('forgaspont','Forgáspont M14, talpas, csavarozható',1350,'zsaner'),
+  rd('portalzar','Portálzár, fekete kilincs, 4 cm-es (ANBO)',6840,'zar','2386'),
+  bp('anya12','Anya M12',28.04,30.48),
+  bp('rawl12x180','Rawl alapcsavar 12×180 mm',385.57,419.1),
+  bp('rawl8x80','Rawl alapcsavar 8×80 mm',157.73,171.45)];})();
 function indexPrices(){PIDX=new Map();
-  (PR.data?.products||[]).forEach(p=>{p.d=parseDims(p);if(p.price0==null)p.price0=p.price;const o=tar.over[p.id];p.own=!!(o&&num(o.price)>0);p.price=p.own?num(o.price):p.price0;PIDX.set(p.id,p);});
+  [...(PR.data?.products||[]),...EXTRA_ITEMS.map(x=>({...x,ext:true}))].forEach(p=>{p.d=parseDims(p);if(p.price0==null)p.price0=p.price;const o=tar.over[p.id];p.own=!!(o&&num(o.price)>0);p.price=p.own?num(o.price):p.price0;PIDX.set(p.id,p);});
   tar.own.forEach(o=>{const p={id:o.id,name:o.name,price:num(o.price),price0:num(o.price),unit:o.unit||'db',cat:o.cat,theme:o.theme,kg:num(o.kg),dm:o.dm||'',url:'',own:true,mine:true};p.d=parseDims(p);PIDX.set(p.id,p);});}
 indexPrices();
 /* Az Új munka és a Látványterv listáiban: ha az Anyagtárban így kérted, csak a ★ tételek (és az éppen kiválasztott) látszanak. */
@@ -1525,6 +1541,7 @@ function tMeta(p){
     if(km>0){const len=p.d.len||6000,ks=km*len/1000,pr=p.unit==='kg'?p.price:p.unit==='fm'?p.price/km:p.price/ks;
       bits.push(`${pl(km)} kg/m (számolt)`,`${pl(ks)} kg / ${pl(len/1000)} m-es szál`,`${fi(pr)} Ft/kg`);}
   }else if(p.cat==='lemez'&&p.d)bits.push(`${pl(p.d.W*p.d.L*p.d.t*7.85e-6)} kg/tábla (számolt)`);
+  if(p.ext)bits.push(`más beszerzésből: ${esc(p.src)}, ${esc(p.sdate)} (${esc(p.disc)})${p.cikk?', cikkszám '+esc(p.cikk):''}`);
   if(p.kg>0)bits.push(`${pl(p.kg)} kg / ${esc(p.unit)}`);if(p.dm)bits.push('méret: '+esc(p.dm));
   const sb=sizeBits(p);if(sb)bits.push('méret: '+sb);
   const o=tar.over[p.id];if(o&&o.note)bits.push('megjegyzés: '+o.note);
@@ -1559,7 +1576,7 @@ function tEditor(p){
     ${r.cat==='vasalat'?`<div class="row g2"><label>Tömeg (kg / egység)<input inputmode="decimal" data-town="${id}|kg" value="${esc(r.kg??'')}"></label><label>Méret (mm)<input data-town="${id}|dm" value="${esc(r.dm??'')}"></label></div>`:''}
     <div class="row g2" style="margin:0"><label>Egység<select data-town="${id}|unit">${['szál','fm','kg','db','pár','garn','tábla'].map(u=>`<option${u===r.unit?' selected':''}>${u}</option>`).join('')}</select></label><button class="sm danger" data-tdel="${id}" style="align-self:end">Tétel törlése</button></div></div>`;}
   return`<div class="ted"><div class="row g2"><label>Saját ár (Ft, bruttó)<input inputmode="decimal" data-tov="${id}|price" value="${esc(o.price??'')}" placeholder="${esc(p.price0)}"></label><label>Megjegyzés, méretek<input data-tov="${id}|note" value="${esc(o.note??'')}" placeholder="pl. fogadó ablak 20×60"></label></div>
-  <p class="help" style="margin:0 0 8px">Az árlista ára: ${ft(p.price0)} / ${esc(p.unit)}. A saját ár az automatikus árfrissítés után is megmarad.</p>
+  <p class="help" style="margin:0 0 8px">${p.ext?'A számla szerinti ár':'Az árlista ára'}: ${ft(p.price0)} / ${esc(p.unit)}. A saját ár az automatikus árfrissítés után is megmarad.</p>
   <div class="row g2" style="margin:0">${g?`<button class="sm" data-tfix="${id}" data-v="${g}">Javasolt ár: ${ft(g)}</button>`:''}${o.price?`<button class="sm" data-tclr="${id}">Saját ár törlése</button>`:''}</div></div>`;
 }
 function tRow(p){
@@ -1569,7 +1586,7 @@ function tRow(p){
   if(tFl.has(p.id))w.push('⚠ az Ft/kg eltér a többitől');
   return`<div class="ti" data-pid="${id}"><button class="star${fv?' on':''}" data-star="${id}" aria-pressed="${fv}" aria-label="Alap tételnek jelölés">${fv?'★':'☆'}</button>
   <div class="tn"><b>${esc(tName(p))}</b><small>${esc(tMeta(p).join(' · '))}${w.length?` <span class="tw">${esc(w.join(' · '))}</span>`:''}</small></div>
-  <div class="tp">${ft(p.price)}<small>/ ${esc(p.unit)}${p.own&&!p.mine?' · saját ár':p.mine?' · saját tétel':''}</small></div>
+  <div class="tp">${ft(p.price)}<small>/ ${esc(p.unit)}${p.ext?' · más beszerzés'+(p.own?' · saját ár':''):p.own&&!p.mine?' · saját ár':p.mine?' · saját tétel':''}</small></div>
   <button class="sm" data-tedit="${id}" aria-label="Szerkesztés">✎</button>${tEdit===p.id?tEditor(p):''}</div>`;
 }
 const tRowEl=id=>[...$$('#tList .ti')].find(e=>e.dataset.pid===id);
