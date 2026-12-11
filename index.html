@@ -1425,6 +1425,18 @@ function cartCompute(p){
   p.hw.forEach(h=>{if(!h.name||!(num(h.qty)>0))return;const prod=PIDX.get(h.pid),mk='h:'+h.id;let price=prod?prod.price:(p.manual[mk]!=null&&p.manual[mk]!==''?num(p.manual[mk]):null);
     lines.push({key:mk,name:prod?prod.name:h.name,url:prod?.url,qty:num(h.qty),unit:prod?prod.unit:'db',price,sum:price!=null?price*num(h.qty):null,note:h.note,editable:!prod});});
   if(st.cred&&cr.v>0){const v=Math.round(cr.v);lines.push({key:'cred',name:'Maradék anyag levonása',qty:1,unit:'',price:-v,sum:-v,note:`${cr.n} db maradék (legalább ${fi(crMin)} mm), összesen ${pl(cr.m)} m, ${fi(crPct)}%-os értéken`});}
+  if(st.paint){let area=0,noDim=false;
+    planGroups(p).forEach(g=>{const prod=PIDX.get(g.pid)||PIDX.get(resolve(g.cat||'zart',g.mat).pid),d=prod?.d;
+      if(!d||!(d.a>0)){noDim=true;return;}
+      const per=prod.cat==='u'?2*(d.a+2*d.b-2*d.s):prod.cat==='szog'?2*(d.a+d.b-d.s):2*(d.a+d.b);
+      g.rows.forEach(r=>{area+=per*r.len*r.qty/1e6;});});
+    allRects(p).filter(r=>r.role==='sheet'&&r.qty>0).forEach(r=>{area+=2*(r.cw||r.w)*(r.ch||r.h)*r.qty/1e6;});
+    if(noDim)warns.push('Alapfestés: néhány tételnek nincs ismert szelvénymérete, ezeket a felület nem tartalmazza.');
+    if(area>0){const pv=(k,d)=>st[k]===''||st[k]==null?d:num(st[k]),coats=Math.max(1,pv('pCoats',2)),cov=Math.max(1,pv('pCov',8)),loss=Math.max(0,pv('pLoss',10)),pr=pv('pPrice',8000),aux=pv('pAux',5000),lab=pv('pLabor',0);
+      const lit=Math.ceil(area*coats/cov*(1+loss/100)*10)/10;
+      lines.push({key:'paint',name:'Alapozó festék (korróziógátló)',qty:lit,unit:'liter',price:pr,sum:Math.round(pr*lit),note:`${pl(area)} m² felület × ${coats} réteg ÷ ${pl(cov)} m²/l, ${pl(loss)}% veszteséggel`});
+      if(aux>0)lines.push({key:'paintaux',name:'Festési segédanyag (hígító, csiszolóanyag, ecset)',qty:1,unit:'db',price:aux,sum:aux,note:''});
+      if(lab>0)lines.push({key:'paintlab',name:'Alapfestés munkadíja',qty:Math.round(area*100)/100,unit:'m²',price:lab,sum:Math.round(lab*area),note:`${ft(lab)}/m²`});}}
   const total=lines.reduce((t,l)=>t+(l.sum||0),0),missing=lines.filter(l=>l.sum==null).length;
   return{lines,total,missing,warns,kg};
 }
@@ -1470,7 +1482,8 @@ function renderCart0(){
   let h=c.warns.map(w=>`<div class="warn">${esc(w)}</div>`).join('');
   if(plan.status==='accepted')h+=`<div class="okb">A tervet elfogadtad: ${dstr(plan.acceptedAt)} Akkori anyagköltség: <b>${ft(plan.cartTotal||0)}</b>${PR.data&&plan.priceDate&&plan.priceDate!==PR.data.updated?' – azóta frissültek az árak.':''}</div>`;
   else h+=`<div class="warn">Ez a terv még nincs elfogadva. Az árak a jelenlegi látványterv szerint számolódnak.</div>`;
-  h+=`<div class="card"><label class="chk"><input type="checkbox" data-cred="on"${st.cred?' checked':''}> A megmaradó anyag értékét levonom az összegből</label>${st.cred?`<div class="row g2" style="margin:6px 0 0"><label>Legkisebb felhasználható maradék (mm)<input inputmode="decimal" data-cred="min" value="${esc(st.credMin??500)}"></label><label>Levonás az érték %-ában<input inputmode="decimal" data-cred="pct" value="${esc(st.credPct??100)}"></label></div>`:''}</div>
+  h+=`<div class="card"><label class="chk"><input type="checkbox" data-paint="on"${st.paint?' checked':''}> Alapfestés költsége (a rudak és lemezek felületéből)</label>${st.paint?`<div class="row g2" style="margin:6px 0 0"><label>Rétegek száma<input inputmode="decimal" data-paint="pCoats" value="${esc(st.pCoats??2)}"></label><label>Kiadósság (m²/liter/réteg)<input inputmode="decimal" data-paint="pCov" value="${esc(st.pCov??8)}"></label><label>Alapozó ára (Ft/liter)<input inputmode="decimal" data-paint="pPrice" value="${esc(st.pPrice??8000)}"></label><label>Veszteség (%)<input inputmode="decimal" data-paint="pLoss" value="${esc(st.pLoss??10)}"></label><label>Segédanyag (Ft)<input inputmode="decimal" data-paint="pAux" value="${esc(st.pAux??5000)}"></label><label>Munkadíj (Ft/m², 0 = nincs)<input inputmode="decimal" data-paint="pLabor" value="${esc(st.pLabor??0)}"></label></div>`:''}</div>
+  <div class="card"><label class="chk"><input type="checkbox" data-cred="on"${st.cred?' checked':''}> A megmaradó anyag értékét levonom az összegből</label>${st.cred?`<div class="row g2" style="margin:6px 0 0"><label>Legkisebb felhasználható maradék (mm)<input inputmode="decimal" data-cred="min" value="${esc(st.credMin??500)}"></label><label>Levonás az érték %-ában<input inputmode="decimal" data-cred="pct" value="${esc(st.credPct??100)}"></label></div>`:''}</div>
   <div class="card"><h2>${esc(plan.name||CATS[plan.cat].n)}</h2><table class="ct"><thead><tr><th>Tétel</th><th class="r">Mennyiség</th><th class="r">Egységár</th><th class="r">Összesen</th></tr></thead><tbody>`;
   c.lines.forEach(l=>{h+=`<tr><td>${l.url?`<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`:esc(l.name)}${l.note?`<small>${esc(l.note)}</small>`:''}</td><td class="r q">${pl(l.qty)} ${esc(l.unit)}</td>
     <td class="r u">${l.editable?`<input inputmode="decimal" data-man="${esc(l.key)}" value="${esc(plan.manual[l.key]??'')}" placeholder="ár, Ft" aria-label="Egységár">`:l.price!=null?ft(l.price):'–'}</td><td class="r"><b>${l.sum!=null?ft(l.sum):'–'}</b></td></tr>`;});
@@ -1912,6 +1925,7 @@ document.addEventListener('input',ev=>{
 });
 document.addEventListener('change',ev=>{
   const t=ev.target;
+  if(t.dataset.paint){const k=t.dataset.paint;if(k==='on')st.paint=t.checked;else st[k]=t.value;save();renderCart();return;}
   if(t.dataset.cred){const k=t.dataset.cred;if(k==='on')st.cred=t.checked;else if(k==='min')st.credMin=t.value;else st.credPct=t.value;save();renderCart();return;}
   if(t.id==='ordSel'){ordSel=t.value;renderOrder();return;}
   if(t.dataset.asm&&t.tagName==='SELECT'){const[k,i]=t.dataset.asm.split('|');if(k==='pid'&&asm.rows[+i]){asm.rows[+i].pid=t.value;saveAsm();renderAsm();}return;}
