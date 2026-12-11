@@ -430,7 +430,7 @@ function calc(){save();last=solve();renderRes();}
 const COMP_BIND=['gapHinge','gapLock','ground','hh','lockL','lockZ'];
 const COMP_SEED=()=>[
  {id:'c1',name:'Zsanér oldal – 16-os állítható zsanér',note:'Kiskapunál a nyílásból ennyi vonódik le a zsanér oldalon, a hézaggal együtt.',dims:[{k:'gapHinge',l:'Levonás a nyílásból',v:'60'}]},
- {id:'c2',name:'Zár oldal',note:'A hézag esettől függően 3–8 mm.',dims:[{k:'gapLock',l:'Hézag a zár oldalon',v:'5'}]},
+ {id:'c2',name:'Zár oldal',note:'A hézag esettől függően 3–8 mm.',dims:[{k:'gapLock',l:'Hézag a zár oldalon',v:'8'}]},
  {id:'c3',name:'Kiskapu – általános méretek',note:'',dims:[{k:'ground',l:'Talaj fölötti rés',v:'50'},{k:'hh',l:'Kilincs magassága a talajtól',v:'1000'}]},
  {id:'c4',name:'Fogadó oszlop (zár oldalon)',note:'Utólag a pillérhez rögzítve, tiplivel vagy alapcsavarral. Hossza a kapu magassága, vagy 5 mm-rel kevesebb a zártszelvény dugó miatt. Az Új munka még nem használja.',dims:[{k:'',l:'Profil szélessége',v:'40'},{k:'',l:'Profil mélysége',v:'40'},{k:'',l:'Falvastagság',v:'2'},{k:'',l:'Rövidítés a dugó miatt',v:'5'}]},
  {id:'c5',name:'Portálzár (zárszerkezet)',note:'A zártok hossza és közepe az Új munka alapértéke: a zár oldali függőleges szelvényt ennyivel két darabra osztja. A többi méret csak emlékeztető.',dims:[{k:'lockL',l:'Zártok hossza (a szelvény ennyivel szakad meg)',v:'100'},{k:'lockZ',l:'Zártok közepe a talajtól (üresen: a kilincs magassága)',v:''},{k:'',l:'Zárház szélessége',v:''},{k:'',l:'Nyelvfogadó ablak szélessége',v:''},{k:'',l:'Nyelvfogadó ablak magassága',v:''}]},
@@ -440,6 +440,7 @@ let tar=lsGet('femtar',null);
 tar=Object.assign({fav:{},over:{},own:[],comp:null,pickOnly:false,onlyFav:false,open:['zart']},tar&&typeof tar==='object'?tar:{});
 if(!Array.isArray(tar.comp))tar.comp=COMP_SEED();if(!Array.isArray(tar.own))tar.own=[];if(!Array.isArray(tar.open))tar.open=['zart'];
 {const c5=tar.comp.find(c=>c.id==='c5');if(c5&&!c5.dims.some(d=>d.k==='lockL')){c5.dims.unshift({k:'lockL',l:'Zártok hossza (a szelvény ennyivel szakad meg)',v:'100'},{k:'lockZ',l:'Zártok közepe a talajtól (üresen: a kilincs magassága)',v:''});c5.dims=c5.dims.filter(d=>!(d.k===''&&d.l==='Zár közepe a kapu aljától'&&!String(d.v).trim()));}}
+{const c2=tar.comp.find(c=>c.id==='c2');if(c2&&!tar.mig8){const d=c2.dims.find(x=>x.k==='gapLock');if(d&&String(d.v)==='5')d.v='8';tar.mig8=1;}}
 ['fav','over'].forEach(k=>{if(!tar[k]||typeof tar[k]!=='object')tar[k]={};});
 const saveTar=()=>{if(!lsSet('femtar',tar))toast('Nem sikerült menteni: megtelt a böngésző tárhelye.');};
 
@@ -649,8 +650,9 @@ function genGate(A){
   }
   return g;
 }
+const wicketH=A=>{const ph=num(A.ph);return ph>0?ph-nn(A.ground)-(A.plate?nn(A.plateT):0):num(A.H);};
 function genWicket(A){
-  const g=G(),F=resolve('zart',A.fp),fw=F.d.a,H=num(A.H),gr=nn(A.ground),c=cnt(A);
+  const g=G(),F=resolve('zart',A.fp),fw=F.d.a,gr=nn(A.ground),c=cnt(A),H=wicketH(A);
   let W=num(A.W);if(A.mode==='csere'){const v=[A.wT,A.wM,A.wB].map(num).filter(x=>x>0);W=v.length?Math.min(...v):0;}
   if(!(W>0&&H>0)){g.errs.push(A.mode==='csere'?'Add meg legalább egy mért szélességet.':'Add meg a nyílás szélességét és a magasságot.');return g;}
   const LP=A.lpost?resolve('zart',A.lpp):null,lpw=LP?LP.d.a:0;
@@ -675,7 +677,7 @@ function genWicket(A){
     g.info.push(`Zár oldali oszlop: ${fi(lh)} mm hosszú (a kapu függőleges keretnél ${fi(cap)} mm-rel rövidebb, a kupak miatt), a szárny szélessége ${fi(Wl)} mm (a nyílásból levonva az oszlop ${fi(lpw)} mm-e).`);
     if(A.mode==='csere')g.warn.push('Az oszlopot a pillérhez csavarozod: ellenőrizd, hogy a pillérköz alul és felül egyforma-e, különben az oszlop ferdén ülne. A program a legkisebb mért szélességgel számol.');
   }
-  const n=Math.max(1,Math.floor(num(A.hn))||2),ins=Math.min(150,H/4);
+  const n=Math.max(1,Math.floor(num(A.hn))||2),ins=Math.min(100,H/4);
   for(let k=0;k<n;k++){const yc=n===1?gr+H/2:gr+ins+(H-2*ins)*k/(n-1);g.rect(hR?x0+Wl-20:0,yc-50,hR?W-(x0+Wl-20):x0+20,100,{role:'mark',name:'Zsanér'});}
   const le=hR?x0:x0+Wl,yh=Math.min(Math.max(num(A.hh)||1000,gr+100),gr+Math.max(100,H-100));
   if(A.lock!=='none'){const lw=A.lock==='portal'?70:45,lh=A.lock==='portal'?150:110;g.rect(hR?le:le-lw,yh-lh/2,lw,lh,{role:'mark',name:A.lock==='portal'?'Portálzár':'Zárláda'});}
@@ -924,22 +926,23 @@ const CATS={
       H('Oszlopok és vasalat'),C('posts','Az oszlopokat is én gyártom',false),P('pp','Oszlop profilja','zart','80x80x3',{show:a=>a.posts}),N('embed','Betonba kerülő rész (mm)',600,{show:a=>a.posts}),
       S('lock','Zár',[['portal','Portálzár kilinccsel'],['none','Nincs']],'portal',{show:swing})],
     onChange:(a,k)=>{if(k==='type'){if(a.type==='cant'&&!(num(a.tail)>0))a.tail=Math.round(num(a.W)*0.5/10)*10;if(a.type==='slide')a.tail=0;}}},
-  kiskapu:{n:'Kiskapu',d:'Gyalogajtó pillérek vagy oszlopok közé',gen:genWicket,area:a=>(a.mode==='csere'?Math.min(...[a.wT,a.wM,a.wB].map(num).filter(x=>x>0),99999):num(a.W))*num(a.H)*cnt(a),
+  kiskapu:{n:'Kiskapu',d:'Gyalogajtó pillérek vagy oszlopok közé',gen:genWicket,area:a=>(a.mode==='csere'?Math.min(...[a.wT,a.wM,a.wB].map(num).filter(x=>x>0),99999):num(a.W))*wicketH(a)*cnt(a),
     q:[TX('name','Megnevezés'),N('count','Darabszám',1),S('mode','Kivitelezés',[['uj','Új építés'],['csere','Régi helyére csere (felmérés)']],'uj'),
       N('W','Nyílás szélessége a pillérek között (mm)',1000,{show:a=>a.mode!=='csere'}),
       N('wT','Szélesség felül (mm)','',{show:a=>a.mode==='csere'}),N('wM','Szélesség középen (mm)','',{show:a=>a.mode==='csere'}),N('wB','Szélesség alul (mm)','',{show:a=>a.mode==='csere'}),
       T('A régi pillérek gyakran ferdék, ezért mérj több magasságban. A program a legkisebb mért értékkel számol.',{show:a=>a.mode==='csere'}),
-      N('H','Magasság, keret külső (mm)',1500),N('ground','Talaj fölötti rés (mm)',100),
+      N('H','Magasság, keret külső (mm)',1500,{show:a=>!(num(a.ph)>0)}),N('ground','Talaj fölötti rés (mm)',50),
+      N('ph','Pillér magassága a talajtól (mm, 0 = a kapu magasságát közvetlenül adom meg)',0),C('plate','Fedlap van a pillér tetején',false,{show:a=>num(a.ph)>0}),N('plateT','Fedlap vastagsága (mm)',50,{show:a=>num(a.ph)>0&&a.plate}),
       S('post','Hová kerül',[['zsalu','Zsalukő pillérek közé'],['tegla','Tégla / beton pillérek közé'],['acel','Acél oszlopok közé']],'zsalu'),N('pw','Pillér szélessége (mm)',300),
       H('Zsanér és zár'),S('hingeSide','Zsanér oldala (a rajz szerint)',[['L','Bal'],['R','Jobb']],'L'),N('hn','Zsanérok száma',2),
       S('hinge','Zsanér típusa',[['adj','Állítható, csavaros talppal'],['weld','Hegeszthető']],'adj'),
-      N('gapHinge','Zsanér oldali levonás (mm)',60),N('gapLock','Zár oldali hézag (mm)',5),
+      N('gapHinge','Zsanér oldali levonás (mm)',60),N('gapLock','Zár oldali hézag (mm)',8),
       T('A zsanér oldali levonás a zsanér és a hézag együtt (16-os állítható talpnál kb. 60 mm). Hegeszthető zsanérnál írd át a saját mérted szerint.'),
-      C('lpost','Zár oldali oszlop (pillérhez csavarozva, ebbe fogják a zártok a kaput)',false),
-      P('lpp','Oszlop profilja','zart','40x40x2',{show:a=>a.lpost}),N('lpcap','Kupak vastagsága (mm) – az oszlop ennyivel rövidebb a kapu függőleges keretnél',3,{show:a=>a.lpost}),
+      C('lpost','Zár oldali oszlop (pillérhez csavarozva, ebbe fogják a zártok a kaput)',true),
+      P('lpp','Oszlop profilja','zart','40x40x2',{show:a=>a.lpost}),N('lpcap','Kupak vastagsága (mm) – az oszlop ennyivel rövidebb a kapu függőleges keretnél',5,{show:a=>a.lpost}),
       S('lpfix','Oszlop rögzítése a pillérhez',[['beton','Betonba, alapcsavarral'],['tegla','Téglába, tipli + állványcsavar']],'beton',{show:a=>a.lpost}),
       C('lpbar','Ütköző, takaró laposvas az oszlopra hegesztve (hossza az oszlop hossza)',true,{show:a=>a.lpost}),
-      P('lpb','Laposvas (szélesség × vastagság)','lapos','40x4',{show:a=>a.lpost&&a.lpbar}),
+      P('lpb','Laposvas (szélesség × vastagság)','lapos','30x3',{show:a=>a.lpost&&a.lpbar}),
       N('lpov','Laposvas rányúlása a kapuszárnyra (mm) – ennek ütközik a kapu, nem nyílik az utca felé',10,{show:a=>a.lpost&&a.lpbar}),
       T('Az oszlop szélessége levonódik a nyílásból, így a kapuszárny keskenyebb lesz.',{show:a=>a.lpost}),
       S('lock','Zár',[['portal','Portálzár'],['box','Zárláda, zárbetéttel'],['none','Nincs']],'portal'),
