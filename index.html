@@ -681,7 +681,7 @@ function genWicket(A){
   for(let k=0;k<n;k++){const yc=n===1?gr+H/2:gr+ins+(H-2*ins)*k/(n-1);g.rect(hR?x0+Wl-20:0,yc-50,hR?W-(x0+Wl-20):x0+20,100,{role:'mark',name:'Zsanér'});}
   const le=hR?x0:x0+Wl,yh=Math.min(Math.max(num(A.hh)||1000,gr+100),gr+Math.max(100,H-100));
   if(A.lock!=='none'){const lw=A.lock==='portal'?70:45,lh=A.lock==='portal'?150:110;g.rect(hR?le:le-lw,yh-lh/2,lw,lh,{role:'mark',name:A.lock==='portal'?'Portálzár':'Zárláda'});}
-  const zt=A.lock==='portal'&&A.lockTab!==false&&nn(A.lockL)>0;
+  const zt=A.lock==='portal'&&A.lockTab===true&&nn(A.lockL)>0;
   if(zt){
     const L=nn(A.lockL),zc=nn(A.lockZ)>0?nn(A.lockZ):yh,vx=hR?x0+fw/2:x0+Wl-fw/2;
     const m=g.M.find(q=>/függőleges/.test(q.name)&&q.x1===q.x2&&Math.abs(q.x1-vx)<1);
@@ -948,8 +948,8 @@ const CATS={
       T('Az oszlop szélessége levonódik a nyílásból, így a kapuszárny keskenyebb lesz.',{show:a=>a.lpost}),
       S('lock','Zár',[['portal','Portálzár'],['box','Zárláda, zárbetéttel'],['none','Nincs']],'portal'),
       S('handle','Kilincs',[['norm','Normál'],['off','Eltolt'],['none','Nincs']],'norm'),N('ho','Kilincs eltolása a zár oldali éltől (mm)',150,{show:a=>a.handle==='off'}),N('hh','Kilincs magassága a talajtól (mm)',1000),
-      C('lockTab','Zártok (a zár oldali szelvény két darabra szakad, közöttük a zártok)',true,{show:a=>a.lock==='portal'}),
-      N('lockL','Zártok hossza (mm)',100,{show:a=>a.lock==='portal'&&a.lockTab!==false}),N('lockZ','Zártok közepe a talajtól (mm, 0 = a kilincs magassága)',0,{show:a=>a.lock==='portal'&&a.lockTab!==false}),
+      C('lockTab','Zártok (a zár oldali szelvény két darabra szakad, közöttük a zártok)',false,{show:a=>a.lock==='portal'}),
+      N('lockL','Zártok hossza (mm)',100,{show:a=>a.lock==='portal'&&a.lockTab===true}),N('lockZ','Zártok közepe a talajtól (mm, 0 = a kilincs magassága)',0,{show:a=>a.lock==='portal'&&a.lockTab===true}),
       H('Keret'),P('fp','Keret profilja','zart','40x40x2'),CORNER,...FILL('vert'),...BRACE(true)]},
   kerites:{n:'Kerítés',d:'Kerítésmezők oszlopokkal',gen:genFence,area:a=>num(a.W)*num(a.H)*cnt(a),
     q:[TX('name','Megnevezés'),N('count','Mezők száma',1),N('W','Mező szélessége (mm)',2000),N('H','Mező magassága (mm)',1200),N('ground','Talaj fölötti rés (mm)',100),
