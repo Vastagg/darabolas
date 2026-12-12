@@ -681,7 +681,8 @@ function genWicket(A){
   for(let k=0;k<n;k++){const yc=n===1?gr+H/2:gr+ins+(H-2*ins)*k/(n-1);g.rect(hR?x0+Wl-20:0,yc-50,hR?W-(x0+Wl-20):x0+20,100,{role:'mark',name:'Zsanér'});}
   const le=hR?x0:x0+Wl,yh=Math.min(Math.max(num(A.hh)||1000,gr+100),gr+Math.max(100,H-100));
   if(A.lock!=='none'){const lw=A.lock==='portal'?70:45,lh=A.lock==='portal'?150:110;g.rect(hR?le:le-lw,yh-lh/2,lw,lh,{role:'mark',name:A.lock==='portal'?'Portálzár':'Zárláda'});}
-  if(A.lock==='portal'&&nn(A.lockL)>0){
+  const zt=A.lock==='portal'&&A.lockTab!==false&&nn(A.lockL)>0;
+  if(zt){
     const L=nn(A.lockL),zc=nn(A.lockZ)>0?nn(A.lockZ):yh,vx=hR?x0+fw/2:x0+Wl-fw/2;
     const m=g.M.find(q=>/függőleges/.test(q.name)&&q.x1===q.x2&&Math.abs(q.x1-vx)<1);
     if(m&&zc-L/2>m.y1+20&&zc+L/2<m.y2-20){
@@ -693,7 +694,7 @@ function genWicket(A){
   g.text(x0+Wl/2,gr+H+60,'Kiskapu '+fi(Wl)+' × '+fi(H)+' mm'+(A.mode==='csere'?' (nyílás '+fi(W)+' mm, a legkisebb mért érték)':''));
   const hp=A.hinge==='weld'?findHw('diópánt','120mm'):A.post==='acel'?findHw('állítható forgáspont','anyás','m16'):findHw('rögzítőlemezes forgáspont');
   g.hw('Zsanér',hp,n*c,(hR?'jobb':'bal')+' oldalon');
-  if(A.lock==='portal'){g.hw('Portálzár',findHw('portálzár','váltós','4cm'),c);if(fw===40)g.hw('Zártok',findHw('zártok','40x40'),c);}
+  if(A.lock==='portal'){g.hw('Portálzár',findHw('portálzár','váltós','4cm'),c);if(fw===40&&zt)g.hw('Zártok',findHw('zártok','40x40'),c);}
   else if(A.lock==='box')g.hw('Zárláda zárbetéttel',findHw('kertajtózár'),c);
   if(A.handle!=='none')g.hw('Kilincs',findHw('ajtókilincs','f2','portál'),c,A.handle==='off'?'eltolt, '+fi(nn(A.ho))+' mm-re a zár oldali éltől':'');
   return g;
@@ -947,7 +948,8 @@ const CATS={
       T('Az oszlop szélessége levonódik a nyílásból, így a kapuszárny keskenyebb lesz.',{show:a=>a.lpost}),
       S('lock','Zár',[['portal','Portálzár'],['box','Zárláda, zárbetéttel'],['none','Nincs']],'portal'),
       S('handle','Kilincs',[['norm','Normál'],['off','Eltolt'],['none','Nincs']],'norm'),N('ho','Kilincs eltolása a zár oldali éltől (mm)',150,{show:a=>a.handle==='off'}),N('hh','Kilincs magassága a talajtól (mm)',1000),
-      N('lockL','Zártok hossza (mm) – a zár oldali szelvény két darabra szakad',100,{show:a=>a.lock==='portal'}),N('lockZ','Zártok közepe a talajtól (mm, 0 = a kilincs magassága)',0,{show:a=>a.lock==='portal'}),
+      C('lockTab','Zártok (a zár oldali szelvény két darabra szakad, közöttük a zártok)',true,{show:a=>a.lock==='portal'}),
+      N('lockL','Zártok hossza (mm)',100,{show:a=>a.lock==='portal'&&a.lockTab!==false}),N('lockZ','Zártok közepe a talajtól (mm, 0 = a kilincs magassága)',0,{show:a=>a.lock==='portal'&&a.lockTab!==false}),
       H('Keret'),P('fp','Keret profilja','zart','40x40x2'),CORNER,...FILL('vert'),...BRACE(true)]},
   kerites:{n:'Kerítés',d:'Kerítésmezők oszlopokkal',gen:genFence,area:a=>num(a.W)*num(a.H)*cnt(a),
     q:[TX('name','Megnevezés'),N('count','Mezők száma',1),N('W','Mező szélessége (mm)',2000),N('H','Mező magassága (mm)',1200),N('ground','Talaj fölötti rés (mm)',100),
@@ -1007,7 +1009,7 @@ function defAns(cat){
   const a={};CATS[cat].q.forEach(f=>{if(f.k)a[f.k]=f.d;});
   const old=lsGet('femkapu',null);
   if(old&&(cat==='kapu'||cat==='kiskapu')){
-    if((cat==='kiskapu')===(old.type==='wicket')){['W','H','count','ground','gapSide','gapMid','ov','tail','infill','maxGap','brace','mode','wT','wM','wB','post','pw','hh','hingeSide','hn','hinge','gapHinge','gapLock','lock','handle','ho'].forEach(k=>{if(old[k]!=null&&k in a)a[k]=old[k];});
+    if((cat==='kiskapu')===(old.type==='wicket')){['W','H','count','ground','gapSide','gapMid','ov','tail','infill','maxGap','brace','mode','wT','wM','wB','post','pw','hh','hingeSide','hn','hinge','gapHinge','gapLock','lock','lockTab','handle','ho'].forEach(k=>{if(old[k]!=null&&k in a)a[k]=old[k];});
       if(cat==='kapu'&&['single','double','slide','cant'].includes(old.type))a.type=old.type;
       if(old.fw)a.fp=`${old.fw}x${old.fd||old.fw}x2`;if(old.bw)a.bp=`${old.bw}x${old.bd||old.bw}x1.5`;}
   }
