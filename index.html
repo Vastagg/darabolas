@@ -1832,7 +1832,7 @@ function renderFel(){
       <div class="fl"><button class="sm" data-fa="dadd">+ Méret</button></div>
       ${s.dims.length&&nf.length?`<div class="flz" style="margin-top:12px"><div class="mut" style="margin-bottom:6px">Átvétel az Új munkába (${esc(CATS[plan.cat].n)})</div><div class="row g2" style="margin:0"><label>Méret<select id="ftoD">${s.dims.map(d=>`<option value="${d.id}">${esc(d.l||'méret')} – ${esc(d.v||'?')} ${d.u||'mm'}</option>`).join('')}</select></label><label>Mező<select id="ftoF">${nf.map(f=>`<option value="${f.k}">${esc(f.l)}</option>`).join('')}</select></label></div><div class="fl" style="margin-top:8px"><button class="sm" data-fa="take">Átvétel</button></div></div>`:''}</div>
     <div class="card">${FSEC('Fényképek')}
-      <div class="fl"><label class="sm" style="display:inline-flex;align-items:center;cursor:pointer;flex-direction:row;color:var(--ink)">+ Fénykép<input id="fph" type="file" accept="image/*" capture="environment" multiple hidden></label></div>
+      <div class="fl"><label class="sm" style="display:inline-flex;align-items:center;cursor:pointer;flex-direction:row;color:var(--ink)">📷 Fénykép készítése<input id="fph" type="file" accept="image/*" capture="environment" multiple hidden></label><label class="sm" style="display:inline-flex;align-items:center;cursor:pointer;flex-direction:row;color:var(--ink)">🖼 Kép a galériából<input id="fph2" type="file" accept="image/*" multiple hidden></label></div>
       <div class="fth">${s.photos.map(p=>`<button data-fa="photo" data-id="${p.id}" title="${p.marks.length} jelölés"><img data-ph="${p.id}" alt=""></button>`).join('')}</div>
       <p class="help">Egy fényképre koppintva a képen megjelölhetsz helyeket, és méretet írhatsz hozzájuk.</p></div>`;
   s.photos.forEach(p=>photoURL(p.id).then(u=>{const i=el.querySelector(`[data-ph="${p.id}"]`);if(i)i.src=u;}));
@@ -1924,7 +1924,7 @@ $('#tab-fel').addEventListener('input',e=>{
   else if(t.dataset.fd){const[i,f]=t.dataset.fd.split('|'),d=s.dims.find(x=>x.id===i);if(d){d[f]=t.value;saveFel();}}
 });
 $('#tab-fel').addEventListener('change',async e=>{
-  if(e.target.id!=='fph')return;const s=fS();if(!s)return;
+  if(e.target.id!=='fph'&&e.target.id!=='fph2')return;const s=fS();if(!s)return;
   for(const f of e.target.files){try{const bl=await shrink(f),id=uid();await idbPut(id,bl);s.photos.push({id,marks:[]});}catch(err){toast('A fénykép mentése nem sikerült.');}}
   saveFel();renderFel();
 });
