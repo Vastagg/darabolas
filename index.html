@@ -1706,8 +1706,10 @@ tabTar.addEventListener('click',ev=>{
 /* ============ FÜLEK ÉS ESEMÉNYEK ============ */
 /* ============ FELMÉRÉS: fénykép, méretek, lézeres távmérő (Bluetooth) ============ */
 let fel=lsGet('femfelm',null);
-fel=Object.assign({list:[],cur:null},fel&&typeof fel==='object'?fel:{});if(!Array.isArray(fel.list))fel.list=[];
-const saveFel=()=>{if(!lsSet('femfelm',fel))toast('Nem sikerült menteni: megtelt a böngésző tárhelye.');};
+fel=Object.assign({list:[],cur:null,tomb:[]},fel&&typeof fel==='object'?fel:{});if(!Array.isArray(fel.list))fel.list=[];if(!Array.isArray(fel.tomb))fel.tomb=[];
+const U=x=>x.upd||x.created||0;
+const saveFelRaw=()=>{if(!lsSet('femfelm',fel))toast('Nem sikerült menteni: megtelt a böngésző tárhelye.');};
+const saveFel=()=>{const c=fel.list.find(x=>x.id===fel.cur);if(c)c.upd=Date.now();saveFelRaw();schedSync();};
 const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('femfoto',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});
 const idbDo=async(mode,fn)=>{const d=await idb();return new Promise((res,rej)=>{const t=d.transaction('p',mode),q=fn(t.objectStore('p'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);});};
 const idbPut=(k,v)=>idbDo('readwrite',o=>o.put(v,k)),idbGet=k=>idbDo('readonly',o=>o.get(k)),idbDel=k=>idbDo('readwrite',o=>o.delete(k));
@@ -1812,6 +1814,7 @@ function renderFel(){
   if(!s){
     el.innerHTML=`<div class="card"><h2>Felmérés</h2><p class="help">Itt tárolhatod a helyszíni felméréseket: fényképet, méreteket és jegyzetet. A méreteket lézeres távmérőről (Bosch PLR/GLM, Bluetooth) is beolvashatod, és a fényképre is ráírhatod. Az adatok a készüléken maradnak, net nélkül is működik.</p>
       <div class="fl"><button class="go" data-fa="new">+ Új felmérés</button></div></div>
+      <div class="card" id="fsyc">${syCard()}</div>
       ${fel.list.length?fel.list.slice().sort((a,b)=>b.created-a.created).map(x=>`<div class="card"><h3 style="margin:0 0 4px">${esc(x.name||'Névtelen felmérés')}</h3><div class="mut">${dstr(x.created)} · ${x.dims.length} méret · ${x.photos.length} fotó${x.place?' · '+esc(x.place):''}</div><div class="fl" style="margin-top:8px"><button class="sm" data-fa="open" data-id="${x.id}">Megnyitás</button><button class="sm danger" data-fa="del" data-id="${x.id}">Törlés</button></div></div>`).join(''):'<div class="card mut">Még nincs felmérés.</div>'}`;
     return;
   }
@@ -1886,8 +1889,11 @@ async function felAct(b){
   const a=b.dataset.fa,id=b.dataset.id,s=fS();
   if(a==='new'){const n={id:uid(),name:'',place:'',note:'',created:Date.now(),dims:[],photos:[]};fel.list.push(n);fel.cur=n.id;saveFel();renderFel();return;}
   if(a==='open'){fel.cur=id;fP=null;saveFel();renderFel();return;}
-  if(a==='del'){const x=fel.list.find(q=>q.id===id);if(x&&confirm('Biztosan törlöd ezt a felmérést a fényképeivel együtt?')){for(const p of x.photos){urlC.delete(p.id);try{await idbDel(p.id);}catch(e){}}fel.list=fel.list.filter(q=>q!==x);saveFel();renderFel();}return;}
+  if(a==='del'){const x=fel.list.find(q=>q.id===id);if(x&&confirm('Biztosan törlöd ezt a felmérést a fényképeivel együtt?')){for(const p of x.photos){urlC.delete(p.id);try{await idbDel(p.id);}catch(e){}}fel.list=fel.list.filter(q=>q!==x);fel.tomb=fel.tomb.filter(t=>t.id!==x.id);fel.tomb.push({id:x.id,upd:Date.now()});saveFel();renderFel();}return;}
   if(a==='back'){fel.cur=null;fP=null;fArm=null;saveFel();renderFel();return;}
+  if(a==='syn'){syncNow(true);return;}
+  if(a==='fexp'){exportFel();return;}
+  if(a==='syscript'){try{await navigator.clipboard.writeText(SY_SCRIPT);toast('A script a vágólapra másolva.');}catch(e){toast('A másolás nem sikerült, jelöld ki a szöveget kézzel.');}return;}
   if(a==='lz'){LZ.autoTried=true;await lzConnect();return;}
   if(a==='lzask'){await lzAsk();return;}
   if(!s)return;
@@ -1928,6 +1934,231 @@ $('#tab-fel').addEventListener('change',async e=>{
   for(const f of e.target.files){try{const bl=await shrink(f),id=uid();await idbPut(id,bl);s.photos.push({id,marks:[]});}catch(err){toast('A fénykép mentése nem sikerült.');}}
   saveFel();renderFel();
 });
+
+/* ---- Felmérés: automatikus szinkron (Google Drive, Apps Script) és fájlos export/import ---- */
+const SYN=Object.assign({url:'',key:'',last:0},lsGet('femsync',{}));SYN.msg='';
+const saveSY=()=>lsSet('femsync',{url:SYN.url,key:SYN.key,last:SYN.last});
+const syOn=()=>!!(SYN.url&&SYN.url.includes('/exec')&&SYN.key);
+const SY_SCRIPT=String.raw`// Fém tervező – felmérések szinkronja (Google Apps Script)
+// A felméréseket és a fényképeket a saját Google Drive-odon, egy külön mappában tárolja.
+//
+// 1) Írj az API_KEY helyére egy saját, hosszabb titkos szöveget (betűk, számok).
+// 2) Mentsd, majd: Üzembe helyezés > Új üzembe helyezés > típus: Webalkalmazás.
+//    Futtatás: "Én" (a saját fiókom), Hozzáférés: "Bárki". Engedélyezd a Drive hozzáférést.
+// 3) A kapott /exec végű webcímet és az API kulcsot írd be a Fém tervező Felmérés fülén.
+
+var API_KEY = 'IDE_IRJ_EGY_TITKOS_KULCSOT';
+var FOLDER_NAME = 'Fém tervező felmérések';
+
+function folder_() {
+  var it = DriveApp.getFoldersByName(FOLDER_NAME);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(FOLDER_NAME);
+}
+
+function file_(name) {
+  var it = folder_().getFilesByName(name);
+  return it.hasNext() ? it.next() : null;
+}
+
+function readText_(name) {
+  var f = file_(name);
+  return f ? f.getBlob().getDataAsString() : null;
+}
+
+function writeText_(name, text) {
+  var f = file_(name);
+  if (f) f.setContent(text);
+  else folder_().createFile(name, text, MimeType.PLAIN_TEXT);
+}
+
+function trash_(name) {
+  var f = file_(name);
+  if (f) f.setTrashed(true);
+}
+
+function readIndex_() {
+  var t = readText_('index.json');
+  var idx = null;
+  try { idx = t ? JSON.parse(t) : null; } catch (e) { idx = null; }
+  if (!idx || typeof idx !== 'object') idx = {};
+  if (!idx.items) idx.items = {};
+  if (!idx.tomb) idx.tomb = {};
+  return idx;
+}
+
+function safeId_(id) {
+  return String(id || '').replace(/[^A-Za-z0-9_-]/g, '');
+}
+
+function out_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  if (p.apiKey !== API_KEY) return out_({ ok: false, error: 'Hibás API kulcs.' });
+  var action = p.action || 'list';
+  if (action === 'list') {
+    var idx = readIndex_();
+    return out_({ ok: true, items: idx.items, tomb: idx.tomb });
+  }
+  var id = safeId_(p.id);
+  if (!id) return out_({ ok: false, error: 'Hiányzó azonosító.' });
+  if (action === 'get') {
+    var t = readText_('s_' + id + '.json');
+    if (!t) return out_({ ok: false, error: 'Nincs ilyen felmérés.' });
+    return out_({ ok: true, item: JSON.parse(t) });
+  }
+  if (action === 'photo') {
+    var d = readText_('p_' + id + '.txt');
+    if (!d) return out_({ ok: false, error: 'Nincs ilyen fénykép.' });
+    return out_({ ok: true, data: d });
+  }
+  return out_({ ok: false, error: 'Ismeretlen művelet.' });
+}
+
+function doPost(e) {
+  var body;
+  try { body = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: 'Érvénytelen kérés.' }); }
+  if (!body || body.apiKey !== API_KEY) return out_({ ok: false, error: 'Hibás API kulcs.' });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    var action = body.action;
+    if (action === 'photo') {
+      var pid = safeId_(body.id);
+      if (!pid || typeof body.data !== 'string') return out_({ ok: false, error: 'Hibás fénykép.' });
+      writeText_('p_' + pid + '.txt', body.data);
+      return out_({ ok: true });
+    }
+    var idx = readIndex_();
+    if (action === 'put') {
+      var item = body.item || {};
+      var id = safeId_(item.id);
+      var upd = Number(item.upd) || 0;
+      if (!id) return out_({ ok: false, error: 'Hiányzó azonosító.' });
+      var cur = idx.items[id];
+      if (cur && Number(cur.upd) > upd) return out_({ ok: true, skipped: true });
+      if (idx.tomb[id] && Number(idx.tomb[id]) >= upd) return out_({ ok: true, skipped: true });
+      writeText_('s_' + id + '.json', JSON.stringify(item));
+      var ph = [];
+      var arr = item.photos || [];
+      for (var i = 0; i < arr.length; i++) ph.push(arr[i].id);
+      idx.items[id] = { upd: upd, name: String(item.name || ''), photos: ph };
+      delete idx.tomb[id];
+      writeText_('index.json', JSON.stringify(idx));
+      return out_({ ok: true });
+    }
+    if (action === 'del') {
+      var did = safeId_(body.id);
+      var dupd = Number(body.upd) || 0;
+      if (!did) return out_({ ok: false, error: 'Hiányzó azonosító.' });
+      var c = idx.items[did];
+      if (c && Number(c.upd) > dupd) return out_({ ok: true, skipped: true });
+      if (c) {
+        var ps = c.photos || [];
+        for (var j = 0; j < ps.length; j++) trash_('p_' + safeId_(ps[j]) + '.txt');
+        trash_('s_' + did + '.json');
+      }
+      delete idx.items[did];
+      idx.tomb[did] = dupd;
+      writeText_('index.json', JSON.stringify(idx));
+      return out_({ ok: true });
+    }
+    return out_({ ok: false, error: 'Ismeretlen művelet.' });
+  } finally {
+    lock.releaseLock();
+  }
+}
+`;
+const b2d=b=>new Promise((r,j)=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=j;f.readAsDataURL(b);});
+const d2b=async d=>(await fetch(d)).blob();
+function syCard(){
+  return `<h2>Szinkron és fájl</h2>
+    <p class="help">A felméréseket (fényképekkel együtt) átviheted másik készülékre, vagy automatikusan szinkronizálhatod a saját Google Drive-odon keresztül.</p>
+    <div class="fl"><button class="go" data-fa="syn" style="min-height:40px">Szinkron most</button><button class="sm" data-fa="fexp">Mentés fájlba</button><label class="sm" style="display:inline-flex;align-items:center;cursor:pointer;flex-direction:row;color:var(--ink)">Betöltés fájlból<input id="fimp" type="file" accept=".json,application/json" hidden></label></div>
+    <p class="mut" id="sysMsg" style="margin:8px 0 0">${esc(syMsg())}</p>
+    <details style="margin-top:8px"><summary class="mut" style="cursor:pointer">Szinkron beállítása (Google Drive)</summary>
+      <label style="margin-top:8px">Webcím (/exec végű)<input data-sy="url" value="${esc(SYN.url)}" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label>
+      <label style="margin-top:8px">API kulcs<input data-sy="key" type="password" value="${esc(SYN.key)}" autocomplete="off"></label>
+      <ol class="help" style="margin:10px 0 0;padding-left:20px">
+        <li>Számítógépen nyisd meg a script.google.com oldalt, és hozz létre egy új projektet.</li>
+        <li>Töröld ki a benne lévő kódot, és másold be a lenti scriptet (a gombbal vágólapra másolhatod).</li>
+        <li>A script elején az API_KEY helyére írj egy saját titkos szöveget, és ugyanezt írd be fent az API kulcshoz.</li>
+        <li>Üzembe helyezés › Új üzembe helyezés › Webalkalmazás. Futtatás: „Én", hozzáférés: „Bárki". Engedélyezd a hozzáférést.</li>
+        <li>A kapott /exec végű webcímet írd be fent. Ugyanezt a webcímet és kulcsot add meg a többi készüléken is.</li></ol>
+      <div class="fl" style="margin-top:8px"><button class="sm" data-fa="syscript">Script másolása</button></div>
+      <textarea readonly rows="6" style="font:12px monospace;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%;margin-top:6px">${esc(SY_SCRIPT)}</textarea></details>`;
+}
+const syMsg=()=>SYN.msg||(syOn()?(SYN.last?'Utolsó szinkron: '+new Date(SYN.last).toLocaleString('hu-HU'):'Még nem volt szinkron.'):'A szinkron nincs beállítva. A fájlos mentés beállítás nélkül is működik.');
+function syUI(){const e=$('#sysMsg');if(e)e.textContent=syMsg();}
+async function syApi(method,params,body){
+  let res;
+  if(method==='GET'){const u=new URL(SYN.url);u.searchParams.set('apiKey',SYN.key);for(const k in params)u.searchParams.set(k,params[k]);res=await fetch(u,{cache:'no-store',redirect:'follow'});}
+  else res=await fetch(SYN.url,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({apiKey:SYN.key},body))});
+  const t=await res.text();let d;try{d=JSON.parse(t);}catch(e){throw new Error('Nem megfelelő válasz a szervertől (HTTP '+res.status+').');}
+  if(!d.ok)throw new Error(d.error||('HTTP '+res.status));return d;
+}
+async function removeLocal(l){
+  for(const p of l.photos){urlC.delete(p.id);try{await idbDel(p.id);}catch(e){}}
+  fel.list=fel.list.filter(x=>x!==l);if(fel.cur===l.id){fel.cur=null;fP=null;}
+}
+let syRun=false,syAgain=false,syT=0;
+function schedSync(){if(!syOn())return;clearTimeout(syT);syT=setTimeout(()=>syncNow(false),3000);}
+async function syncNow(manual){
+  if(!syOn()){if(manual)toast('Előbb add meg a webcímet és az API kulcsot (Szinkron beállítása).');return;}
+  if(syRun){syAgain=true;return;}
+  if(navigator.onLine===false){if(manual)toast('Nincs internet.');return;}
+  syRun=true;SYN.msg='Szinkron folyamatban…';syUI();let up=0,down=0,del=0;
+  try{
+    const idx=await syApi('GET',{action:'list'}),ri=idx.items||{},rt=idx.tomb||{};
+    for(const t of fel.tomb.slice()){if(!(Number(rt[t.id])>=t.upd)&&!(ri[t.id]&&ri[t.id].upd>t.upd)){await syApi('POST',null,{action:'del',id:t.id,upd:t.upd});del++;}}
+    for(const id in rt){const l=fel.list.find(x=>x.id===id);if(l&&U(l)<=rt[id]){await removeLocal(l);down++;}if(!fel.tomb.some(t=>t.id===id))fel.tomb.push({id,upd:rt[id]});}
+    for(const sv of fel.list.slice()){const r=ri[sv.id];
+      if(!r||U(sv)>r.upd){
+        for(const p of sv.photos){if(!r||!(r.photos||[]).includes(p.id)){const b=await idbGet(p.id);if(b)await syApi('POST',null,{action:'photo',id:p.id,data:await b2d(b)});}}
+        await syApi('POST',null,{action:'put',item:Object.assign({},sv,{upd:U(sv)})});up++;}}
+    for(const id in ri){const l=fel.list.find(x=>x.id===id);
+      if((!l||ri[id].upd>U(l))&&!fel.tomb.some(t=>t.id===id&&t.upd>=ri[id].upd)){
+        const it=(await syApi('GET',{action:'get',id})).item;
+        for(const p of it.photos||[]){if(!(await idbGet(p.id))){const ph=await syApi('GET',{action:'photo',id:p.id});await idbPut(p.id,await d2b(ph.data));}}
+        const i=fel.list.findIndex(x=>x.id===id);if(i>=0)fel.list[i]=it;else fel.list.push(it);fel.tomb=fel.tomb.filter(t=>t.id!==id);down++;}}
+    saveFelRaw();SYN.last=Date.now();saveSY();
+    SYN.msg='Szinkron kész: '+up+' feltöltve, '+down+' letöltve'+(del?', '+del+' törlés átvezetve':'')+'.';
+    if((down||del)&&!$('#tab-fel').hidden&&!fP&&!/INPUT|TEXTAREA/.test(document.activeElement?.tagName||''))renderFel();
+  }catch(e){SYN.msg='Szinkron hiba: '+e.message;if(manual)toast(SYN.msg);}
+  finally{syRun=false;syUI();if(syAgain){syAgain=false;schedSync();}}
+}
+async function felPack(){
+  const items=[];
+  for(const sv of fel.list){const photos=[];for(const p of sv.photos){const b=await idbGet(p.id);photos.push(Object.assign({},p,{data:b?await b2d(b):''}));}items.push(Object.assign({},sv,{upd:U(sv),photos}));}
+  return{app:'fem-felmeres',v:1,saved:new Date().toISOString(),items,tomb:fel.tomb};
+}
+async function exportFel(){
+  if(!fel.list.length){toast('Még nincs felmérés.');return;}
+  try{
+    const bl=new Blob([JSON.stringify(await felPack())],{type:'application/json'}),name='felmeresek-'+new Date().toISOString().slice(0,10)+'.json',f=new File([bl],name,{type:'application/json'});
+    try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return;}}catch(e){if(e.name==='AbortError')return;}
+    const u=URL.createObjectURL(bl),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),3000);
+  }catch(e){toast('A mentés nem sikerült: '+e.message);}
+}
+async function importFel(file){
+  let d;try{d=JSON.parse(await file.text());}catch(e){toast('Érvénytelen fájl.');return;}
+  const items=Array.isArray(d)?d:Array.isArray(d?.items)?d.items:null;if(!items){toast('Ez nem felmérés fájl.');return;}
+  let add=0,upd=0;
+  for(const it of items){if(!it||!it.id)continue;const l=fel.list.find(x=>x.id===it.id);
+    if(l&&U(it)<=U(l))continue;
+    if(fel.tomb.some(t=>t.id===it.id&&t.upd>=U(it)))continue;
+    const photos=[];for(const p of it.photos||[]){if(p.data&&!(await idbGet(p.id)))await idbPut(p.id,await d2b(p.data));const q=Object.assign({},p);delete q.data;photos.push(q);}
+    const n=Object.assign({},it,{photos,upd:U(it)}),i=fel.list.findIndex(x=>x.id===it.id);if(i>=0){fel.list[i]=n;upd++;}else{fel.list.push(n);add++;}
+    fel.tomb=fel.tomb.filter(t=>t.id!==it.id);}
+  saveFelRaw();schedSync();renderFel();toast('Betöltve: '+add+' új, '+upd+' frissített felmérés.');
+}
+$('#tab-fel').addEventListener('input',e=>{const t=e.target;if(t.dataset.sy){SYN[t.dataset.sy]=t.value.trim();saveSY();}});
+$('#tab-fel').addEventListener('change',e=>{if(e.target.id==='fimp'&&e.target.files[0]){importFel(e.target.files[0]);e.target.value='';}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedSync();});
+window.addEventListener('online',()=>schedSync());
+setTimeout(schedSync,1500);
 const TABS=['work','plan','works','cart','fel','tar','cut'];
 function showTab(t){
   TABS.forEach(x=>$('#tab-'+x).hidden=x!==t);
@@ -1937,7 +2168,7 @@ function showTab(t){
   if(t==='works')renderWorks();
   if(t==='cart')renderCart();
   if(t==='tar')renderTar();
-  if(t==='fel'){renderFel();lzAuto();}
+  if(t==='fel'){renderFel();lzAuto();schedSync();}
   if(t==='work'){renderCats();renderForm();}
 }
 document.addEventListener('input',ev=>{
