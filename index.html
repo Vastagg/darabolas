@@ -706,9 +706,9 @@ function genFence(A){
   if(W-2*F.d.a<=0||H-2*F.d.a<=0){g.errs.push('A keret profilja túl nagy ehhez a mérethez.');return g;}
   const b=frame(g,0,gr,W,H,F,A.corner,c);if(A.brace)brace(g,b,resolve('zart',A.brp),c);fill(g,A,b,c);
   if(A.posts){const P=resolve('zart',A.pp),pw=P.d.a,gp=nn(A.gapPost),e=nn(A.embed),t=gr+H+nn(A.above);
-    g.bar(-gp-pw/2,-e,-gp-pw/2,t,P,'Oszlop',{qty:c+1});g.bar(W+gp+pw/2,-e,W+gp+pw/2,t,P,'Oszlop (a következő mező oszlopa)',{qty:0});
-    g.hw('Oszlopsapka',findHw('oszlopsapka',`${P.d.a}x${P.d.b}`)||findHw('dugó',`${P.d.a}x${P.d.b}`),c+1);
-    g.info.push(`${c} mezőhöz ${c+1} oszlop kell; a jobb oldali oszlop csak a rajzon látszik, a darabszám a bal oldalinál van.`);
+    const sh=Math.min(2,Math.max(0,Math.round(nn(A.shared)))),pq=Math.max(0,c+1-sh);g.bar(-gp-pw/2,-e,-gp-pw/2,t,P,'Oszlop',{qty:pq});g.bar(W+gp+pw/2,-e,W+gp+pw/2,t,P,'Oszlop (a következő mező oszlopa)',{qty:0});
+    g.hw('Oszlopsapka',findHw('oszlopsapka',`${P.d.a}x${P.d.b}`)||findHw('dugó',`${P.d.a}x${P.d.b}`),pq);
+    g.info.push(`${c} mezőhöz ${c+1} oszlop kell${sh?', ebből '+sh+' közös a szomszédos szakasszal, ezért '+pq+' db készül':''}; a jobb oldali oszlop csak a rajzon látszik, a darabszám a bal oldalinál van.`);
   }
   g.text(W/2,gr+H+60,`Mező ${fi(W)} × ${fi(H)} mm${c>1?', '+c+' db':''}`);
   return g;
@@ -956,7 +956,8 @@ const CATS={
     q:[TX('name','Megnevezés'),N('count','Mezők száma',1),N('W','Mező szélessége (mm)',2000),N('H','Mező magassága (mm)',1200),N('ground','Talaj fölötti rés (mm)',100),
       H('Keret'),P('fp','Keret profilja','zart','40x40x2'),CORNER,...FILL('vert'),...BRACE(false),
       H('Oszlopok'),C('posts','Oszlopok is készülnek',true),P('pp','Oszlop profilja','zart','60x60x2',{show:a=>a.posts}),
-      N('embed','Betonba kerülő rész (mm)',600,{show:a=>a.posts}),N('above','Oszlop túlnyúlása a mező fölött (mm)',50,{show:a=>a.posts}),N('gapPost','Hézag a mező és az oszlop között (mm)',10,{show:a=>a.posts})]},
+      N('embed','Betonba kerülő rész (mm)',600,{show:a=>a.posts}),N('above','Oszlop túlnyúlása a mező fölött (mm)',50,{show:a=>a.posts}),N('gapPost','Hézag a mező és az oszlop között (mm)',10,{show:a=>a.posts}),
+      N('shared','Közös oszlop a szomszédos szakasszal (0, 1 vagy 2 – ennyivel kevesebb oszlop készül)',0,{show:a=>a.posts})]},
   korlat:{n:'Korlát',d:'Erkély- és lépcsőkorlát pálcákkal',gen:genRail,area:a=>num(a.L)*num(a.H),
     q:[TX('name','Megnevezés'),N('L','Hossz vízszintesen mérve (mm)',3000),N('H','Magasság (mm)',1000),N('slope','Lejtés (°), 0 = vízszintes erkély',0),
       N('maxPost','Oszlopok legnagyobb távolsága (mm)',1200),S('mount','Rögzítés',[['talp','Talplemezzel'],['beton','Betonba'],['oldal','Oldalra csavarozva']],'talp'),N('embed','Betonba kerülő rész (mm)',300,{show:a=>a.mount==='beton'}),
@@ -2169,7 +2170,7 @@ function felKind(label){
   if(/uszo|konzol/.test(t))return{cat:'kapu',type:'cant'};
   if(/tolo/.test(t))return{cat:'kapu',type:'slide',dup:/dupla|kettos/.test(t)};
   if(/kapu/.test(t))return{cat:'kapu',type:/egyszarnyu/.test(t)?'single':'double'};
-  if(/kerites/.test(t))return{cat:'kerites'};
+  if(/kerites|sarok|ferde|atlo/.test(t))return{cat:'kerites'};
   if(/korlat/.test(t))return{cat:'korlat'};
   return null;
 }
