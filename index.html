@@ -1833,6 +1833,7 @@ function renderFel(){
       ${s.dims.map(d=>`<div class="fdim${fArm===d.id?' arm':''}"><input data-fd="${d.id}|l" list="flab" value="${esc(d.l)}" placeholder="Megnevezés"><input data-fd="${d.id}|v" inputmode="decimal" value="${esc(d.v)}" placeholder="${d.u||'mm'}" title="${d.u||'mm'}" style="${d.u==='°'?'color:var(--acc);font-weight:700':''}"><button class="sm" data-fa="arm" data-id="${d.id}" title="Mérés lézerrel" style="padding:0">📏</button><button class="x" data-fa="ddel" data-id="${d.id}" aria-label="Törlés">×</button></div>`).join('')||'<p class="mut">Még nincs méret.</p>'}
       <datalist id="flab">${FLAB.map(x=>`<option value="${x}">`).join('')}</datalist>
       <div class="fl"><button class="sm" data-fa="dadd">+ Méret</button></div>
+      ${s.dims.length?`<div class="flz" style="margin-top:12px"><div class="mut" style="margin-bottom:6px">Projekt a felmérésből</div><p class="help" style="margin:0 0 8px">A program a megnevezések alapján (kiskapu, tolókapu, kapu, kerítés, korlát) minden sorból külön munkát készít, a számot nyílás szélességnek veszi, a többi mező az alapérték. A munkák egy megrendelés alá kerülnek, amelynek a neve a felmérés neve, így a Kosárban az anyagot és a darabolást együtt kapod meg.</p><button class="go" data-fa="mkproj" style="min-height:40px">Projekt készítése</button></div>`:''}
       ${s.dims.length&&nf.length?`<div class="flz" style="margin-top:12px"><div class="mut" style="margin-bottom:6px">Átvétel az Új munkába (${esc(CATS[plan.cat].n)})</div><div class="row g2" style="margin:0"><label>Méret<select id="ftoD">${s.dims.map(d=>`<option value="${d.id}">${esc(d.l||'méret')} – ${esc(d.v||'?')} ${d.u||'mm'}</option>`).join('')}</select></label><label>Mező<select id="ftoF">${nf.map(f=>`<option value="${f.k}">${esc(f.l)}</option>`).join('')}</select></label></div><div class="fl" style="margin-top:8px"><button class="sm" data-fa="take">Átvétel</button></div></div>`:''}</div>
     <div class="card">${FSEC('Fényképek')}
       <div class="fl"><label class="sm" style="display:inline-flex;align-items:center;cursor:pointer;flex-direction:row;color:var(--ink)">📷 Fénykép készítése<input id="fph" type="file" accept="image/*" capture="environment" multiple hidden></label><label class="sm" style="display:inline-flex;align-items:center;cursor:pointer;flex-direction:row;color:var(--ink)">🖼 Kép a galériából<input id="fph2" type="file" accept="image/*" multiple hidden></label></div>
@@ -1891,6 +1892,7 @@ async function felAct(b){
   if(a==='open'){fel.cur=id;fP=null;saveFel();renderFel();return;}
   if(a==='del'){const x=fel.list.find(q=>q.id===id);if(x&&confirm('Biztosan törlöd ezt a felmérést a fényképeivel együtt?')){for(const p of x.photos){urlC.delete(p.id);try{await idbDel(p.id);}catch(e){}}fel.list=fel.list.filter(q=>q!==x);fel.tomb=fel.tomb.filter(t=>t.id!==x.id);fel.tomb.push({id:x.id,upd:Date.now()});saveFel();renderFel();}return;}
   if(a==='back'){fel.cur=null;fP=null;fArm=null;saveFel();renderFel();return;}
+  if(a==='mkproj'){felProject();return;}
   if(a==='syn'){syncNow(true);return;}
   if(a==='fexp'){exportFel();return;}
   if(a==='syscript'){try{await navigator.clipboard.writeText(SY_SCRIPT);toast('A script a vágólapra másolva.');}catch(e){toast('A másolás nem sikerült, jelöld ki a szöveget kézzel.');}return;}
@@ -2159,6 +2161,48 @@ $('#tab-fel').addEventListener('change',e=>{if(e.target.id==='fimp'&&e.target.fi
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedSync();});
 window.addEventListener('online',()=>schedSync());
 setTimeout(schedSync,1500);
+
+/* ---- Projekt a felmérésből: soronként munka, közös megrendelés ---- */
+function felKind(label){
+  const t=String(label||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  if(/kiskapu|gyalogajto/.test(t))return{cat:'kiskapu'};
+  if(/uszo|konzol/.test(t))return{cat:'kapu',type:'cant'};
+  if(/tolo/.test(t))return{cat:'kapu',type:'slide',dup:/dupla|kettos/.test(t)};
+  if(/kapu/.test(t))return{cat:'kapu',type:/egyszarnyu/.test(t)?'single':'double'};
+  if(/kerites/.test(t))return{cat:'kerites'};
+  if(/korlat/.test(t))return{cat:'korlat'};
+  return null;
+}
+function felMakeWork(cat,over,name,order){
+  const p=newPlan(cat);Object.assign(p.ans,over);
+  const g=CATS[cat].gen(p.ans);
+  if(g.errs.length)return{err:g.errs[0]};
+  Object.assign(p,{members:g.V.front.M,rects:g.V.front.R,texts:g.V.front.X,views:Object.fromEntries(Object.entries(g.V).filter(([k])=>k!=='front').map(([k,v])=>[k,{members:v.M,rects:v.R,texts:v.X}])),view:'front',hw:g.HW,info:[...g.warn.map(w=>'⚠ '+w),...g.info],dirty:false,status:'draft',name,order});
+  p.ans.name=name;
+  return{p};
+}
+function felProject(){
+  const s=fS();if(!s)return;
+  const ord=(s.name||'').trim()||('Felmérés '+dstr(s.created)),todo=[],skip=[],done=[];
+  s.dims.forEach(d=>{
+    if(d.u==='°')return;const v=num(d.v);if(!(v>0))return;
+    if(d.wid&&works.some(w=>w.id===d.wid)){done.push(d.l||'méret');return;}
+    const k=felKind(d.l);if(!k){skip.push((d.l||'névtelen')+' ('+d.v+')');return;}
+    const over={W:v},label=d.l||CATS[k.cat].n;
+    if(k.cat==='kapu'){over.type=k.type;if(k.dup){over.count=2;over.W=Math.round(v/2);}}
+    if(k.cat==='kerites'){const n=Math.max(1,Math.ceil(v/2500));over.count=n;over.W=Math.round(v/n);}
+    if(k.cat==='korlat'){delete over.W;over.L=v;}
+    todo.push({d,cat:k.cat,over,name:ord+' – '+label});
+  });
+  if(!todo.length){toast(skip.length?'Egyik sor megnevezését sem ismertem fel (kapu, kiskapu, tolókapu, kerítés, korlát).':done.length?'Ezekből a sorokból már készült munka.':'Nincs felhasználható méret.');return;}
+  const msg='Megrendelés: „'+ord+'"\nLétrehozok '+todo.length+' munkát:\n'+todo.map(t=>'• '+t.name+' – '+CATS[t.cat].n+', '+(t.over.L||t.over.W)+' mm'+(t.over.count>1?' × '+t.over.count:'')).join('\n')+(skip.length?'\n\nNem ismertem fel, kihagyom:\n'+skip.map(x=>'• '+x).join('\n'):'')+'\n\nFolytatod?';
+  if(!confirm(msg))return;
+  let n=0;const bad=[];
+  todo.forEach(t=>{const r=felMakeWork(t.cat,t.over,t.name,ord);if(r.err){bad.push(t.name+': '+r.err);return;}works.unshift(clone(r.p));t.d.wid=r.p.id;n++;});
+  saveWorks();saveFel();
+  if(bad.length)toast('Nem sikerült: '+bad.join('; '));
+  if(n){ordSel=ord;showTab('cart');toast(n+' munka elkészült. A Kosár alján a megrendelés összesítőt látod.');}
+}
 const TABS=['work','plan','works','cart','fel','tar','cut'];
 function showTab(t){
   TABS.forEach(x=>$('#tab-'+x).hidden=x!==t);
