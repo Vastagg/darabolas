@@ -464,6 +464,7 @@ function parseDims(p){
 const EXTRA_ITEMS=(()=>{const RD='Rolling Door Kft',BP='Barkácspiac Bt.',rd=(id,name,price,theme,cikk)=>({id:'ext-rd-'+id,name,price,unit:'db',cat:'vasalat',theme,src:RD,sdate:'2026.09.30.',disc:'10% engedmény',cikk}),
   bp=(id,name,price,list)=>({id:'ext-bp-'+id,name,price,unit:'db',cat:'vasalat',theme:'dugo',src:BP,sdate:'2026.11.06.',disc:'8% kedvezmény, listaár '+String(list).replace('.',',')+' Ft'});
   return[
+  {id:'ext-tm-hh1',name:'Vaslemez H.H. 1,0x1000x2000',price:11632,unit:'db',cat:'lemez',theme:'lemez',src:'Timárvasker',sdate:'2026.12.24.',disc:'bruttó, kb. 15,7 kg/tábla',cikk:''},
   rd('gorgo','Tolókapu görgő 80 mm, Ø20 mm-es profilhoz, süllyeszthető, csavarozós',2430,'kapu'),
   rd('sin','Tolókapu sín 20 mm-es profil, csavarozható',6840,'kapu','3220'),
   rd('kampo','Kampószár, tűkulcsos',2250,'zar','1730'),
@@ -910,7 +911,7 @@ const N=(k,l,d,o={})=>({t:'num',k,l,d,...o}),S=(k,l,o,d,x={})=>({t:'sel',k,l,o,d
   P=(k,l,c,d,x={})=>({t:'prof',k,l,c,d,...x}),H=(l,x={})=>({t:'h',l,...x}),T=(l,x={})=>({t:'p',l,...x}),TX=(k,l,d='',x={})=>({t:'txt',k,l,d,...x});
 const isBars=a=>['vert','horiz','grid'].includes(a.infill);
 const FILL=d=>[H('Kitöltés'),S('infill','Jelleg',[['vert','Függőleges rudak'],['horiz','Vízszintes rudak'],['grid','Rács (függőleges és vízszintes)'],['sheet','Lemez'],['none','Üres keret']],d),
-  P('bp','Rúd profilja','zart','20x20x1.5',{show:isBars}),N('maxGap','Legnagyobb rés a rudak között (mm)',100,{show:isBars}),P('sp','Lemez vastagsága','lemez','2',{show:a=>a.infill==='sheet'})];
+  P('bp','Rúd profilja','zart','20x20x1.5',{show:isBars}),N('maxGap','Legnagyobb rés a rudak között (mm)',100,{show:isBars}),P('sp','Lemez vastagsága','lemez','1',{show:a=>a.infill==='sheet'})];
 const BRACE=d=>[C('brace','Átlós merevítő a keretben',d),P('brp','Merevítő profilja','zart','30x30x2',{show:a=>a.brace})];
 const CORNER=S('corner','Sarokkötés',[['ger','45°-os gérvágás'],['tompa','Tompa (egyenes vágás)']],'ger');
 const swing=a=>a.type==='single'||a.type==='double',slide=a=>a.type==='slide'||a.type==='cant';
@@ -1396,13 +1397,24 @@ function packSheets(pcs,W,L){
   const sheets=[];let over=0;
   pcs.slice().sort((a,b)=>Math.max(b.w,b.h)-Math.max(a.w,a.h)).forEach(p=>{
     const fits=(w,h)=>w<=W&&h<=L;if(!fits(p.w,p.h)&&!fits(p.h,p.w)){over++;return;}
-    let placed=false;
-    for(const s of sheets){for(const sh of s.sh){for(const[w,h]of[[p.w,p.h],[p.h,p.w]]){if(h<=sh.h&&sh.x+w<=W){sh.x+=w;placed=true;break;}}if(placed)break;}
-      if(!placed){const o=[[p.w,p.h],[p.h,p.w]].filter(([w,h])=>w<=W&&s.used+h<=L).sort((a,b)=>a[1]-b[1])[0];if(o){s.sh.push({h:o[1],x:o[0]});s.used+=o[1];placed=true;}}
+    let placed=false;const put=(s,x,y,w,h)=>{s.pcs.push({x,y,w,h,n:p.n});placed=true;};
+    for(const s of sheets){
+      for(const sh of s.sh){for(const[w,h]of[[p.w,p.h],[p.h,p.w]]){if(h<=sh.h&&sh.x+w<=W){put(s,sh.x,sh.y,w,h);sh.x+=w;break;}}if(placed)break;}
+      if(!placed){const o=[[p.w,p.h],[p.h,p.w]].filter(([w,h])=>w<=W&&s.used+h<=L).sort((a,b)=>a[1]-b[1])[0];if(o){s.sh.push({y:s.used,h:o[1],x:o[0]});put(s,0,s.used,o[0],o[1]);s.used+=o[1];}}
       if(placed)break;}
-    if(!placed){const o=[[p.w,p.h],[p.h,p.w]].filter(([w,h])=>fits(w,h)).sort((a,b)=>a[1]-b[1])[0];sheets.push({used:o[1],sh:[{h:o[1],x:o[0]}]});}
+    if(!placed){const o=[[p.w,p.h],[p.h,p.w]].filter(([w,h])=>fits(w,h)).sort((a,b)=>a[1]-b[1])[0],s={used:o[1],sh:[{y:0,h:o[1],x:o[0]}],pcs:[]};sheets.push(s);put(s,0,0,o[0],o[1]);}
   });
-  return{n:sheets.length,over};
+  return{n:sheets.length,over,sheets,W,L};
+}
+function layoutHtml(l){
+  const r=l.layout;if(!r||!r.sheets||!r.sheets.length)return'';
+  const fs=Math.max(r.W,r.L)/26;
+  const svgs=r.sheets.map((s,i)=>{
+    const used=s.pcs.reduce((t,q)=>t+q.w*q.h,0),pct=Math.round(used/(r.W*r.L)*100);
+    const rects=s.pcs.map(q=>{const tall=q.h>q.w*1.8,t=`${fi(q.w)}×${fi(q.h)}`,cx=q.x+q.w/2,cy=q.y+q.h/2,ok=Math.min(q.w,q.h)>fs*1.6&&Math.max(q.w,q.h)>fs*t.length*0.6;
+      return`<rect x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}" fill="rgba(242,107,29,.55)" stroke="#f26b1d" stroke-width="${fs/10}"/>`+(ok?`<text x="${cx}" y="${cy}" font-size="${fs}" fill="#fff" text-anchor="middle" dominant-baseline="central"${tall?` transform="rotate(-90 ${cx} ${cy})"`:''}>${t}</text>`:'');}).join('');
+    return`<div style="margin:8px 0"><div class="mut" style="font-size:12px">${i+1}. tábla – ${fi(r.W)}×${fi(r.L)} mm, ${pct}% hasznosul</div><svg viewBox="0 0 ${r.W} ${r.L}" style="width:100%;max-width:${r.W>r.L?420:260}px;background:#1b1f24;border:1px solid var(--line);border-radius:6px;display:block"><rect x="0" y="0" width="${r.W}" height="${r.L}" fill="none"/>${rects}</svg></div>`;}).join('');
+  return`<details style="margin-top:6px"><summary class="mut" style="cursor:pointer;font-size:12px">Szabásminta (${r.n} tábla)</summary>${svgs}<p class="help" style="margin:4px 0 0">A darabok vágási ráhagyás nélkül, a lehető szorosan vannak elhelyezve.</p></details>`;
 }
 function cartCompute(p){
   K=Math.max(0,num(st.kerf));const lines=[],warns=[];let kg=0;const cr={v:0,n:0,m:0},crMin=Math.max(0,num(st.credMin)||500),crPct=Math.min(100,Math.max(0,st.credPct===''||st.credPct==null?100:num(st.credPct)));
@@ -1419,15 +1431,19 @@ function cartCompute(p){
     if(st.cred&&prod&&price!=null){const pm=prod.unit==='fm'?price:price/(len/1000);best.bars.forEach(b=>{const rem=b.L-b.used;if(rem>=crMin){cr.v+=rem/1000*pm*crPct/100;cr.n++;cr.m+=rem/1000;}});}
     lines.push({key:mk,name:prod?prod.name:g.mat,url:prod?.url,qty,unit,price,sum:price!=null?price*qty:null,note:`${pl(used)} m kell, ${bars} szál ${fmt(len/1000)} m-es${how}`,editable:!prod});
   });
-  const byT=new Map();allRects(p).filter(r=>r.role==='sheet'&&r.qty>0).forEach(r=>{const t=num(r.t)||2;if(!byT.has(t))byT.set(t,[]);for(let k=0;k<r.qty;k++)byT.get(t).push({w:r.cw||r.w,h:r.ch||r.h});});
+  const byT=new Map();allRects(p).filter(r=>r.role==='sheet'&&r.qty>0).forEach(r=>{const t=num(r.t)||2;if(!byT.has(t))byT.set(t,[]);for(let k=0;k<r.qty;k++)byT.get(t).push({w:r.cw||r.w,h:r.ch||r.h,n:r.name});});
   byT.forEach((pcs,t)=>{
     const opts=catList('lemez').filter(q=>q.d.t===t);let best=null;
-    opts.forEach(q=>{const r=packSheets(pcs,q.d.W,q.d.L);if(r.over)return;const c=r.n*q.price;if(!best||c<best.c)best={q,n:r.n,c};});
+    const ev=q=>{const r=packSheets(pcs,q.d.W,q.d.L);return r.over?null:{q,n:r.n,c:r.n*q.price,r};};
+    let baseTry=false;
+    if(st.sheetBase!=='min'){const bq=opts.find(q=>(q.d.W===1000&&q.d.L===2000)||(q.d.W===2000&&q.d.L===1000));if(bq){baseTry=true;best=ev(bq);}}
+    const baseOk=!!best;
+    if(!best)opts.forEach(q=>{const x=ev(q);if(x&&(!best||x.c<best.c))best=x;});
     const mk='s:'+t,area=pcs.reduce((s,x)=>s+x.w*x.h,0)/1e6;kg+=area*t*7.85;
-    if(best)lines.push({key:mk,name:best.q.name,url:best.q.url,qty:best.n,unit:'tábla',price:best.q.price,sum:best.c,note:`${pcs.length} lap, összesen ${pl(area)} m² – a legolcsóbb táblamérettel`});
+    if(best)lines.push({key:mk,name:best.q.name,url:best.q.url,qty:best.n,unit:'tábla',price:best.q.price,sum:best.c,layout:best.r,note:`${pcs.length} lap, összesen ${pl(area)} m² – ${baseOk?'az alap 1000×2000-es táblával':baseTry?'nagyobb táblával, mert az alap nem elég':'a legolcsóbb táblamérettel'}`});
     else{const r=packSheets(pcs,1000,2000),pr=p.manual[mk]!=null&&p.manual[mk]!==''?num(p.manual[mk]):null;
       if(r.over)warns.push(`${pl(t)} mm-es lemez: van olyan lap, amely egyik táblaméretbe sem fér bele.`);
-      lines.push({key:mk,name:`Vaslemez ${pl(t)} mm`,qty:r.n||1,unit:'tábla',price:pr,sum:pr!=null?pr*(r.n||1):null,note:`${pcs.length} lap, ${pl(area)} m² (1000×2000-es táblával számolva)`,editable:true});}
+      lines.push({key:mk,layout:r.n?r:null,name:`Vaslemez ${pl(t)} mm`,qty:r.n||1,unit:'tábla',price:pr,sum:pr!=null?pr*(r.n||1):null,note:`${pcs.length} lap, ${pl(area)} m² (1000×2000-es táblával számolva)`,editable:true});}
   });
   p.hw.forEach(h=>{if(!h.name||!(num(h.qty)>0))return;const prod=PIDX.get(h.pid),mk='h:'+h.id;let price=prod?prod.price:(p.manual[mk]!=null&&p.manual[mk]!==''?num(p.manual[mk]):null);
     lines.push({key:mk,name:prod?prod.name:h.name,url:prod?.url,qty:num(h.qty),unit:prod?prod.unit:'db',price,sum:price!=null?price*num(h.qty):null,note:h.note,editable:!prod});});
@@ -1471,7 +1487,7 @@ function renderOrder(){
   if(ordSel&&ws.length){
     const merged=orderMerged(ws),c=cartCompute(merged),sep=ws.map(w=>({w,c:cartCompute(w)})),sepTot=sep.reduce((t,x)=>t+x.c.total,0);
     h+=`<table class="ct" style="margin-top:8px"><thead><tr><th>Munka</th><th class="r">Külön számolva</th></tr></thead><tbody>${sep.map(x=>`<tr><td>${esc(x.w.name||CATS[x.w.cat]?.n||'Munka')}<small>${esc(CATS[x.w.cat]?.n||'')}${x.w.id===plan.id&&isUnsaved()?' · mentetlen módosítás':''}</small></td><td class="r"><b>${ft(x.c.total)}</b></td></tr>`).join('')}</tbody></table>`;
-    h+=`<table class="ct" style="margin-top:10px"><thead><tr><th>Közös tétel</th><th class="r">Mennyiség</th><th class="r">Összesen</th></tr></thead><tbody>${c.lines.map(l=>`<tr><td>${esc(l.name)}${l.note?`<small>${esc(l.note)}</small>`:''}</td><td class="r q">${pl(l.qty)} ${esc(l.unit)}</td><td class="r"><b>${l.sum!=null?ft(l.sum):'–'}</b></td></tr>`).join('')}</tbody></table>
+    h+=`<table class="ct" style="margin-top:10px"><thead><tr><th>Közös tétel</th><th class="r">Mennyiség</th><th class="r">Összesen</th></tr></thead><tbody>${c.lines.map(l=>`<tr><td>${esc(l.name)}${l.note?`<small>${esc(l.note)}</small>`:''}${layoutHtml(l)}</td><td class="r q">${pl(l.qty)} ${esc(l.unit)}</td><td class="r"><b>${l.sum!=null?ft(l.sum):'–'}</b></td></tr>`).join('')}</tbody></table>
     <div class="total"><span>Anyagköltség együtt, közös darabolással${c.missing?` <span class="mut">(${c.missing} tétel ára hiányzik)</span>`:''}</span><b>${ft(c.total)}</b></div>
     <p class="mut" style="margin:6px 0 0">Külön-külön összegezve: ${ft(sepTot)}${sepTot-c.total>1?` · közös darabolással <b>${ft(sepTot-c.total)}</b> megtakarítás`:''}.${c.kg>0?` Becsült acélsúly: <b>${fi(c.kg)} kg</b>.`:''}</p>`;
     h+=c.warns.map(w=>`<div class="warn">${esc(w)}</div>`).join('');
@@ -1489,10 +1505,11 @@ function renderCart0(){
   let h=c.warns.map(w=>`<div class="warn">${esc(w)}</div>`).join('');
   if(plan.status==='accepted')h+=`<div class="okb">A tervet elfogadtad: ${dstr(plan.acceptedAt)} Akkori anyagköltség: <b>${ft(plan.cartTotal||0)}</b>${PR.data&&plan.priceDate&&plan.priceDate!==PR.data.updated?' – azóta frissültek az árak.':''}</div>`;
   else h+=`<div class="warn">Ez a terv még nincs elfogadva. Az árak a jelenlegi látványterv szerint számolódnak.</div>`;
-  h+=`<div class="card"><label class="chk"><input type="checkbox" data-paint="on"${st.paint?' checked':''}> Alapfestés költsége (a rudak és lemezek felületéből)</label>${st.paint?`<div class="row g2" style="margin:6px 0 0"><label>Rétegek száma<input inputmode="decimal" data-paint="pCoats" value="${esc(st.pCoats??2)}"></label><label>Kiadósság (m²/liter/réteg)<input inputmode="decimal" data-paint="pCov" value="${esc(st.pCov??8)}"></label><label>Alapozó ára (Ft/liter)<input inputmode="decimal" data-paint="pPrice" value="${esc(st.pPrice??8000)}"></label><label>Veszteség (%)<input inputmode="decimal" data-paint="pLoss" value="${esc(st.pLoss??10)}"></label><label>Segédanyag (Ft)<input inputmode="decimal" data-paint="pAux" value="${esc(st.pAux??5000)}"></label><label>Munkadíj (Ft/m², 0 = nincs)<input inputmode="decimal" data-paint="pLabor" value="${esc(st.pLabor??0)}"></label></div>`:''}</div>
+  h+=`<div class="card"><label>Lemez táblaméret<select data-sb="1"><option value="base"${st.sheetBase!=='min'?' selected':''}>Alap 1000×2000 (nagyobb csak ha nem fér bele)</option><option value="min"${st.sheetBase==='min'?' selected':''}>A legolcsóbb kiosztás</option></select></label></div>
+  <div class="card"><label class="chk"><input type="checkbox" data-paint="on"${st.paint?' checked':''}> Alapfestés költsége (a rudak és lemezek felületéből)</label>${st.paint?`<div class="row g2" style="margin:6px 0 0"><label>Rétegek száma<input inputmode="decimal" data-paint="pCoats" value="${esc(st.pCoats??2)}"></label><label>Kiadósság (m²/liter/réteg)<input inputmode="decimal" data-paint="pCov" value="${esc(st.pCov??8)}"></label><label>Alapozó ára (Ft/liter)<input inputmode="decimal" data-paint="pPrice" value="${esc(st.pPrice??8000)}"></label><label>Veszteség (%)<input inputmode="decimal" data-paint="pLoss" value="${esc(st.pLoss??10)}"></label><label>Segédanyag (Ft)<input inputmode="decimal" data-paint="pAux" value="${esc(st.pAux??5000)}"></label><label>Munkadíj (Ft/m², 0 = nincs)<input inputmode="decimal" data-paint="pLabor" value="${esc(st.pLabor??0)}"></label></div>`:''}</div>
   <div class="card"><label class="chk"><input type="checkbox" data-cred="on"${st.cred?' checked':''}> A megmaradó anyag értékét levonom az összegből</label>${st.cred?`<div class="row g2" style="margin:6px 0 0"><label>Legkisebb felhasználható maradék (mm)<input inputmode="decimal" data-cred="min" value="${esc(st.credMin??500)}"></label><label>Levonás az érték %-ában<input inputmode="decimal" data-cred="pct" value="${esc(st.credPct??100)}"></label></div>`:''}</div>
   <div class="card"><h2>${esc(plan.name||CATS[plan.cat].n)}</h2><table class="ct"><thead><tr><th>Tétel</th><th class="r">Mennyiség</th><th class="r">Egységár</th><th class="r">Összesen</th></tr></thead><tbody>`;
-  c.lines.forEach(l=>{h+=`<tr><td>${l.url?`<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`:esc(l.name)}${l.note?`<small>${esc(l.note)}</small>`:''}</td><td class="r q">${pl(l.qty)} ${esc(l.unit)}</td>
+  c.lines.forEach(l=>{h+=`<tr><td>${l.url?`<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`:esc(l.name)}${l.note?`<small>${esc(l.note)}</small>`:''}${layoutHtml(l)}</td><td class="r q">${pl(l.qty)} ${esc(l.unit)}</td>
     <td class="r u">${l.editable?`<input inputmode="decimal" data-man="${esc(l.key)}" value="${esc(plan.manual[l.key]??'')}" placeholder="ár, Ft" aria-label="Egységár">`:l.price!=null?ft(l.price):'–'}</td><td class="r"><b>${l.sum!=null?ft(l.sum):'–'}</b></td></tr>`;});
   h+=`</tbody></table><div class="total"><span>Anyagköltség összesen${c.missing?` <span class="mut">(${c.missing} tétel ára hiányzik)</span>`:''}</span><b id="ctot">${ft(c.total)}</b></div>${c.kg>0?`<p class="mut" style="margin:6px 0 0">Becsült acélsúly: <b>${fi(c.kg)} kg</b> (a felhasznált hosszak és lemezek alapján, számolt érték, a vasalat nélkül)</p>`:''}
   <p class="help" style="margin:8px 0 0">Bruttó (áfás) webáruházi árak. A szálanyag mennyisége a darabolási optimalizálásból jön (${pl(num(st.kerf))} mm fűrészlappal), a Timárvasker csak egész szálat ad. Céges vásárlásnál a fordított áfa miatt a fizetendő összeg eltérhet.</p></div>
@@ -2231,6 +2248,7 @@ document.addEventListener('input',ev=>{
 });
 document.addEventListener('change',ev=>{
   const t=ev.target;
+  if(t.dataset.sb){st.sheetBase=t.value;save();renderCart();return;}
   if(t.dataset.paint){const k=t.dataset.paint;if(k==='on')st.paint=t.checked;else st[k]=t.value;save();renderCart();return;}
   if(t.dataset.cred){const k=t.dataset.cred;if(k==='on')st.cred=t.checked;else if(k==='min')st.credMin=t.value;else st.credPct=t.value;save();renderCart();return;}
   if(t.id==='ordSel'){ordSel=t.value;renderOrder();return;}
